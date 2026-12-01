@@ -22,7 +22,7 @@ rv32-game-kit/
 │   ├── sim/                    tb_soc (testbench + "kamera" VGA)
 │   └── vivado/                 create_project.tcl, build_bitstream.tcl
 ├── sw/                         Software (C)
-│   ├── common/                 hal.h, keys.h, gfx.c, font.h, libmini.c, crt0.S, link.ld
+│   ├── common/                 hal.h, keys.h, gfx.c, font_sans.h, libmini.c, crt0.S, link.ld
 │   ├── hal_rv.c                HAL untuk FPGA (memory-mapped I/O)
 │   ├── hal_pc.c                HAL untuk laptop (SDL2)
 │   ├── demo/                   demo bola memantul + uji keyboard
@@ -36,6 +36,8 @@ rv32-game-kit/
 ## 2. Mulai cepat
 
 Semua perintah dijalankan dari folder repositori (Windows: terminal **MSYS2 UCRT64**).
+Untuk tampilan font normal pada versi PC, pasang SDL2_ttf di MSYS2 UCRT64:
+`pacman -S --needed mingw-w64-ucrt-x86_64-SDL2_ttf`.
 
 ### a. Jalankan di laptop (paling cepat untuk mengembangkan game)
 
@@ -45,7 +47,9 @@ make pc APP=selftest    # uji prosesor versi PC
 make pc APP=game        # game kelompok
 ```
 
-Muncul jendela 640×480. Tekan **F12** untuk menyimpan tangkapan layar `screenshot.ppm`
+Muncul jendela 800×600. Teks PC menggunakan font TrueType sans-serif dari Windows
+(Segoe UI, dengan fallback Arial/Tahoma), dirender halus pada resolusi jendela. Tekan **F12**
+untuk menyimpan tangkapan layar `screenshot.ppm`
 (ubah ke PNG: `python3 tools/ppm2png.py screenshot.ppm screenshot.png`).
 
 ### b. Jalankan di FPGA Basys 3
@@ -78,6 +82,22 @@ make sim APP=demo FRAMES=3
 Testbench menjalankan program di prosesor, mengirim tombol **W** lewat protokol PS/2,
 lalu menyimpan tampilan VGA frame ke-3 sebagai `build/frame.png`. Simulasi juga bisa
 dijalankan di Vivado (*Run Simulation*, top `tb_soc`); satu frame = 16,8 ms waktu simulasi.
+
+## Snake Arcade: Evolution (V6.1.1 — Smooth Motion)
+
+Implementasi game Snake berada di `sw/game/game.c`. Revisi V5 merapikan jarak dan posisi Main Menu, HUD, Pause, serta Game Over; V6.1.1 menambahkan interpolasi posisi piksel ular yang disinkronkan ke frame VGA 60 Hz agar gerakan tidak hanya meloncat dari satu sel grid ke sel berikutnya. Aturan tabrakan, skor, pertumbuhan, level, dan interval logis tetap berbasis grid. Versi PC menggunakan SDL2_ttf untuk font TrueType yang normal dan halus. Versi FPGA menggunakan glyph sans-serif raster yang tertanam di `sw/common/font_sans.h`, karena framebuffer board hanya 160×120 RGB332. Fitur yang dikembangkan meliputi Main Menu dengan pemilihan mode Classic/Challenge/Wrap, Pause (`P`), level dan kecepatan, obstacle pada Challenge, special food, high score selama board menyala, Game Over/restart, serta Wrap Mode. Pada Basys 3, tekan `F1` kapan saja untuk mengalihkan 7-segment fisik dari skor ke Keyboard Input Monitor; nilai yang ditampilkan adalah KEYEVT[9:0] (bit 9 = tombol dilepas, bit 8 = tombol extended/E0, bit 7:0 = scancode). Tekan `F1` lagi untuk kembali ke tampilan skor. Versi PC tidak menampilkan nilai 7-segment pada layar maupun judul jendela; pemantauan scancode melalui 7-segment hanya tersedia pada board Basys 3. Rincian kontrol dan aturan mode ada di `SNAKE_PROJECT_NOTES.md`.
+
+Untuk menjalankan game:
+
+```bash
+make pc APP=game
+```
+
+Pada versi PC, tekan **F11** atau **Alt+Enter** untuk beralih antara mode jendela dan fullscreen. Tampilan memakai rasio 4:3 asli framebuffer dan integer scaling agar piksel tetap tajam. Untuk memulai langsung dalam fullscreen dari MSYS2:
+
+```bash
+HAL_FULLSCREEN=1 make pc APP=game
+```
 
 ## 3. Kontrol di board
 
@@ -119,12 +139,13 @@ Piksel (x, y) berada di `0x1000_0000 + y*160 + x`. Warna RGB332: `rrrgggbb`
 | `fb_clear(c)`, `fb_pixel(x,y,c)`, `fb_get(x,y)` | layar dan piksel |
 | `fb_rect(x,y,w,h,c)`, `fb_frame(x,y,w,h,c)` | kotak terisi dan garis tepi |
 | `fb_sprite(x,y,rows,w,h,c)` | gambar 1 bit (lebar ≤ 8) |
-| `fb_text(x,y,s,c)`, `fb_text_big(x,y,s,c,skala)` | teks font 3×5 (sel 4×6) |
+| `fb_text(x,y,s,c)`, `fb_text_big(x,y,s,c,skala)` | teks sans-serif (PC: TrueType, FPGA: raster 8 px) |
 | `fb_text_width(s,skala)` | lebar teks, untuk menengahkan judul |
 | `fb_number(x,y,n,c)`, `fb_hex(x,y,v,digit,c)` | angka desimal / heksa |
 | `key_down(k)` | 1 selama tombol ditekan (`KEY_W`, `KEY_UP`, …, lihat `keys.h`) |
 | `key_pressed(k)` | 1 hanya pada frame tombol mulai ditekan (untuk menu) |
 | `score_show(a,b)` | dua skor desimal 0–99 di 7-segment |
+| `key_last_event()` | event keyboard terakhir; bit 9 = release, bit 8 = extended, bit 7:0 = scancode |
 | `led_set(v)`, `sw_read()`, `seg7_hex(v)` | LED, sakelar, 7-segment heksa |
 
 ## 6. Tips membuat game
@@ -161,6 +182,8 @@ Cari komentar `[PENGEMBANGAN]` di kode VHDL:
 | Tombol tidak terbaca di board | Keyboard tidak kompatibel dengan chip USB→PS/2 Basys 3. Lihat angka EVENT di demo: bila tidak berubah saat ditekan, ganti keyboard (keyboard sederhana/lama lebih mudah dikenali). Tombol board tetap bisa dipakai. |
 | `riscv-none-elf-gcc: command not found` | Folder `bin` xPack belum masuk PATH (lihat jobsheet). |
 | `sdl2-config: command not found` | Windows: gunakan terminal **MSYS2 UCRT64**, bukan MSYS. Linux: `sudo apt install libsdl2-dev`. |
+| `SDL_ttf.h: No such file or directory` | Windows: `pacman -S --needed mingw-w64-ucrt-x86_64-SDL2_ttf`. Linux: pasang `libsdl2-ttf-dev`. |
+| `undefined reference to TTF_*` | Pastikan Makefile menautkan `-lSDL2_ttf`; jalankan `make clean` lalu build ulang. |
 | Program terlalu besar | Pesan dari linker: kurangi data/array besar. |
 
 ## 9. Referensi

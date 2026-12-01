@@ -46,7 +46,11 @@ void    fb_frame(int x, int y, int w, int h, uint8_t c);       /* garis tepi kot
 void    fb_sprite(int x, int y, const uint8_t *rows, int w, int h, uint8_t c);
         /* gambar 1 bit per piksel, maksimum lebar 8: rows[i] bit 7 = kolom kiri  */
 
-/* ---- Teks (font 3x5 dalam sel 4x6, huruf kecil tampil sebagai huruf besar) - */
+/* ---- Teks -------------------------------------------------------------------
+ * PC: font TrueType sans-serif melalui SDL_ttf.
+ * FPGA: font sans-serif raster 8 px yang ringan untuk framebuffer 160x120.
+ * Huruf kecil ditampilkan sebagai huruf besar agar layout tetap konsisten.
+ * --------------------------------------------------------------------------- */
 void fb_text(int x, int y, const char *s, uint8_t c);
 void fb_text_big(int x, int y, const char *s, uint8_t c, int scale);  /* skala 2,3,.. */
 int  fb_text_width(const char *s, int scale);   /* lebar teks dalam piksel           */
@@ -56,7 +60,7 @@ void fb_hex(int x, int y, uint32_t v, int digits, uint8_t c);
 /* ---- Masukan ------------------------------------------------------------------ */
 int      key_down(int key);       /* 1 bila tombol sedang ditekan (lihat keys.h)  */
 int      key_pressed(int key);    /* 1 hanya pada frame tombol mulai ditekan       */
-uint32_t key_last_event(void);    /* event keyboard terakhir (diagnosa keyboard)   */
+uint32_t key_last_event(void);    /* KEYEVT: [9] release, [8] extended, [7:0] scancode */
 uint16_t sw_read(void);           /* sakelar SW14..SW0 (SW15 = reset)              */
 
 /* ---- Keluaran board ---------------------------------------------------------- */

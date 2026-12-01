@@ -1,6 +1,7 @@
 /*
- * gfx.c -- Fungsi gambar, teks, dan keyboard yang SAMA untuk FPGA dan PC.
- * Bagian yang berbeda per platform ada di hal_rv.c dan hal_pc.c.
+ * gfx.c -- Fungsi gambar, teks bitmap 1-bit (identik di PC & FPGA), dan keyboard.
+ * Menggunakan font 3x5 (font.h) tanpa antialiasing agar tajam dan tidak pecah
+ * saat diperbesar 4x (640x480) di proyektor VGA.
  */
 #include "hal.h"
 #include "hal_internal.h"
@@ -10,7 +11,9 @@
 
 void fb_clear(uint8_t c)
 {
-    /* tulis 4 piksel sekaligus (sw) agar cepat */
+#ifdef HAL_PC
+    hal_text_reset();
+#endif
     uint32_t v = c * 0x01010101u;
     volatile uint32_t *p = (volatile uint32_t *)hal_fb;
     for (int i = 0; i < SCREEN_W * SCREEN_H / 4; i++)
@@ -61,31 +64,51 @@ void fb_sprite(int x, int y, const uint8_t *rows, int w, int h, uint8_t c)
                 fb_pixel(x + i, y + j, c);
 }
 
-/* ---- Teks ------------------------------------------------------------------ */
+/* ---- Teks Bitmap 3x5 (Tajam & Anti-Dempet untuk Proyektor) ----------------- */
 
-static void draw_char(int x, int y, char ch, uint8_t c, int scale)
+#define CHAR_ADVANCE   4  /* 3 px glyph + 1 px jarak antar-huruf */
+#define SPACE_ADVANCE  5  /* spasi antar-kata lega (total jeda 6 px visual) */
+
+static int draw_glyph_3x5(int x, int y, char ch, uint8_t color, int scale)
 {
-    if (ch >= 'a' && ch <= 'z') ch -= 32;
-    if (ch < FONT_FIRST || ch > FONT_LAST) ch = '?';
-    uint16_t g = font3x5[ch - FONT_FIRST];
-    for (int r = 0; r < 5; r++)
-        for (int col = 0; col < 3; col++)
-            if (g & (1u << (r * 3 + (2 - col)))) {
-                if (scale == 1)
-                    fb_pixel(x + col, y + r, c);
-                else
-                    fb_rect(x + col * scale, y + r * scale, scale, scale, c);
+    uint16_t bits;
+
+    if (ch == ' ')
+        return SPACE_ADVANCE;
+
+    if (ch >= 'a' && ch <= 'z')
+        ch = (char)(ch - 'a' + 'A');
+    if ((unsigned char)ch < FONT_FIRST || (unsigned char)ch > FONT_LAST)
+        ch = '?';
+
+    bits = font3x5[(unsigned char)ch - FONT_FIRST];
+
+    for (int row = 0; row < 5; row++) {
+        for (int col = 0; col < 3; col++) {
+            if (bits & (1u << (row * 3 + (2 - col)))) {
+                if (scale == 1) {
+                    fb_pixel(x + col, y + row, color);
+                } else {
+                    fb_rect(x + col * scale, y + row * scale,
+                            scale, scale, color);
+                }
             }
+        }
+    }
+    return CHAR_ADVANCE;
 }
 
 void fb_text_big(int x, int y, const char *s, uint8_t c, int scale)
 {
-    if (scale < 1) scale = 1;
     int x0 = x;
+    if (scale < 1) scale = 1;
     for (; *s; s++) {
-        if (*s == '\n') { x = x0; y += 6 * scale; continue; }
-        draw_char(x, y, *s, c, scale);
-        x += 4 * scale;
+        if (*s == '\n') {
+            x = x0;
+            y += 7 * scale;
+            continue;
+        }
+        x += draw_glyph_3x5(x, y, *s, c, scale) * scale;
     }
 }
 
@@ -96,9 +119,26 @@ void fb_text(int x, int y, const char *s, uint8_t c)
 
 int fb_text_width(const char *s, int scale)
 {
-    int n = 0;
-    while (s[n]) n++;
-    return n > 0 ? (n * 4 - 1) * scale : 0;
+    int max_w = 0;
+    int cur_w = 0;
+    char last = 0;
+
+    if (scale < 1) scale = 1;
+    while (*s) {
+        if (*s == '\n') {
+            if (cur_w > 0 && last != ' ') cur_w--;
+            if (cur_w > max_w) max_w = cur_w;
+            cur_w = 0;
+            last = 0;
+            s++;
+            continue;
+        }
+        cur_w += (*s == ' ') ? SPACE_ADVANCE : CHAR_ADVANCE;
+        last = *s++;
+    }
+    if (cur_w > 0 && last != ' ') cur_w--;
+    if (cur_w > max_w) max_w = cur_w;
+    return max_w * scale;
 }
 
 void fb_number(int x, int y, int n, uint8_t c)
@@ -107,7 +147,7 @@ void fb_number(int x, int y, int n, uint8_t c)
     int i = 11;
     unsigned u = n < 0 ? (unsigned)(-n) : (unsigned)n;
     buf[i] = 0;
-    do { buf[--i] = '0' + (u % 10); u /= 10; } while (u);
+    do { buf[--i] = (char)('0' + (u % 10)); u /= 10; } while (u);
     if (n < 0) buf[--i] = '-';
     fb_text(x, y, &buf[i], c);
 }
@@ -118,8 +158,8 @@ void fb_hex(int x, int y, uint32_t v, int digits, uint8_t c)
     if (digits < 1) digits = 1;
     if (digits > 8) digits = 8;
     for (int i = digits - 1; i >= 0; i--) {
-        int d = v & 0xF;
-        buf[i] = d < 10 ? '0' + d : 'A' + d - 10;
+        int d = (int)(v & 0xFu);
+        buf[i] = (char)(d < 10 ? '0' + d : 'A' + d - 10);
         v >>= 4;
     }
     buf[digits] = 0;
@@ -134,13 +174,13 @@ uint32_t hal_keys_prev[8];
 int key_down(int key)
 {
     key &= 0xFF;
-    return (hal_keys_now[key >> 5] >> (key & 31)) & 1;
+    return (int)((hal_keys_now[key >> 5] >> (key & 31)) & 1u);
 }
 
 int key_pressed(int key)
 {
     key &= 0xFF;
-    return ((hal_keys_now[key >> 5] & ~hal_keys_prev[key >> 5]) >> (key & 31)) & 1;
+    return (int)(((hal_keys_now[key >> 5] & ~hal_keys_prev[key >> 5]) >> (key & 31)) & 1u);
 }
 
 /* Tandai tombol board sebagai tombol keyboard (dipanggil oleh HAL platform) */

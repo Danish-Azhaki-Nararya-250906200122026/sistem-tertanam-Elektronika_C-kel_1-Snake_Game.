@@ -30,11 +30,13 @@ endif
 # Versi laptop (x86)
 # ---------------------------------------------------------------------------
 PC_CC     ?= gcc
-PC_CFLAGS := -O2 -Wall -Wextra -I$(COMMON) $(shell sdl2-config --cflags)
+# hal_pc.c memakai SDL_MAIN_HANDLED dan main() biasa; jangan ubah main menjadi SDL_main.
+SDL_CFLAGS := $(filter-out -Dmain=SDL_main,$(shell sdl2-config --cflags))
+PC_CFLAGS := -O2 -Wall -Wextra -DHAL_PC -I$(COMMON) $(SDL_CFLAGS)
 ifeq ($(OS),Windows_NT)
-PC_LIBS   := -lmingw32 -lSDL2          # MSYS2 UCRT64: aplikasi konsol + SDL2
+PC_LIBS   := -lmingw32 -lSDL2_ttf -lSDL2 # MSYS2 UCRT64: SDL2 + TrueType fonts
 else
-PC_LIBS   := $(shell sdl2-config --libs)
+PC_LIBS   := -lSDL2_ttf $(shell sdl2-config --libs)
 endif
 PC_EXE    := $(BUILD)/$(APP)_pc
 
