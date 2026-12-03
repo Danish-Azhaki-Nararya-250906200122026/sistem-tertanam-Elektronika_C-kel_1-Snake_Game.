@@ -1,41 +1,17 @@
-/*
- * SNAKE OVERDRIVE -- Game 2D untuk Prosesor RISC-V (RV32I) di FPGA Basys 3
- *
- * Fitur utama:
- *   - UI proyektor (font bitmap 3x5, identitas kelompok, safe margin, kontras tinggi)
- *   - Gerak halus 60 FPS tanpa flicker: kepala bermata dinamis + percikan ekor Boost
- *   - Overdrive Boost (tahan SPACE): gerak 2x, skor 2x, ram Boss, pantulkan peluru
- *   - Plasma Shot (tekan ENTER): tembak proyektil energi (3 Energy) + adu peluru
- *   - Boss Mode dinamis: Random Movement AI (strafe, hover, dash) + Boss Attack Datasheet
- *   - Challenge Mode dinamis: rintangan bertambah tiap naik level + ranjau energi
- *   - Sequencer suara jingle multi-nada PWM pada MMIO 0x20000020
- *   - 7-segment: skor 4 digit; F1 = diagnosa scancode keyboard
- *
- * Optimasi sesuai jobsheet (Bagian C.5):
- *   1. RV32I tidak punya kali/bagi: seluruh * / % variabel dihilangkan.
- *   2. Tidak ada fb_clear() per frame: seluruh objek digambar inkremental.
- *   3. Ukuran program + data ~23,6 KB (di bawah batas 28 KB).
- */
 #include "hal.h"
 
-/* Sesuaikan dengan nomor kelompok Anda (tampil di halaman muka) */
 #define GROUP_NAME            "KELOMPOK 01"
 
-/* Alamat MMIO Periferal Suara PWM (Langkah 7 jobsheet: 0x20000020 ke atas) */
-#define SFX_MMIO_ADDR         0x20000020u
-
 #define CELL_SIZE             4
-#define GRID_W                (SCREEN_W / CELL_SIZE)   /* 40 sel */
-#define GRID_H                (SCREEN_H / CELL_SIZE)   /* 30 sel */
+#define GRID_W                (SCREEN_W / CELL_SIZE)   
+#define GRID_H                (SCREEN_H / CELL_SIZE)   
 
-/* Posisi sel dipak (y << 6) | x. Maksimum (29<<6)|39 = 1895 < 2048. */
 #define POS_SHIFT             6
 #define POS(x, y)             ((uint16_t)(((y) << POS_SHIFT) | (x)))
 #define POS_X(p)              ((int)((p) & 63))
 #define POS_Y(p)              ((int)((p) >> POS_SHIFT))
-#define OCC_WORDS             64                       /* 2048 bit */
+#define OCC_WORDS             64                       
 
-/* 3 baris teratas (12 px) untuk HUD */
 #define FIELD_TOP             3
 #define FIELD_BOTTOM          (GRID_H - 1)
 #define FIELD_LEFT            0
@@ -45,48 +21,36 @@
 #define PLAY_MAX_Y            (GRID_H - 2)
 #define PLAY_W                (PLAY_MAX_X - PLAY_MIN_X + 1)
 #define PLAY_H                (PLAY_MAX_Y - PLAY_MIN_Y + 1)
-#define PLAY_CELLS            (PLAY_W * PLAY_H)        /* 950 */
+#define PLAY_CELLS            (PLAY_W * PLAY_H)        
 
-#define RING_SIZE             1024                     /* pangkat dua > PLAY_CELLS */
+#define RING_SIZE             1024                     
 #define RING_MASK             (RING_SIZE - 1)
 #define MAX_LEN               PLAY_CELLS
 
 #define START_LENGTH          4
-#define START_INTERVAL        8
-#define MIN_INTERVAL          4
 #define LEVEL_SCORE_STEP      12
 #define MAX_LEVEL             9
 #define INITIAL_CHALLENGE_OBS 8
 #define MAX_OBSTACLES         16
 
-#define MAX_ENERGY            15    /* sinkron 1:1 dengan LED0..LED14 */
+#define MAX_ENERGY            15    
 #define BOOST_DRAIN_FRAMES    14u
-#define PLASMA_SHOT_COST      3u
-#define COMBO_WINDOW          240u  /* 4 detik pada 60 FPS */
+#define COMBO_WINDOW          240u  
 #define MAX_COMBO             4
-#define ITEM_DURATION         320u  /* ~5,3 detik */
+#define ITEM_DURATION         320u  
 
-/* Konstanta Boss Mode & Proyektil */
 #define BOSS_W                3
 #define BOSS_H                3
-#define BOSS_MAX_HP           8
-#define BOSS_ENRAGE_HP        4
 #define BOSS_HOME_Y           (PLAY_MIN_Y + 1)
 #define BOSS_HOVER_MAX_Y      (BOSS_HOME_Y + 2)
 #define BOSS_DIVE_MAX_Y       (PLAY_MIN_Y + 9)
-#define BOSS_MOVE_NORMAL      12u
-#define BOSS_MOVE_ENRAGE      8u
-#define BOSS_DIVE_INTERVAL    4u
-#define SHOT_STEP_INTERVAL    5u
-#define MAX_SHOTS             10
+#define MAX_SHOTS             16
 
-/* Bit-pack info proyektil (hemat memori .bss) */
 #define SHOT_TYPE_MASK        0x03u
 #define SHOT_ZIGZAG           0x04u
 #define SHOT_AGE_SHIFT        4u
 #define SHOT_AGE_INC          0x10u
 
-/* Palet RGB332 */
 #define C_BG                  0x00
 #define C_BG_ALT              0x04
 #define C_PANEL               0x01
@@ -111,9 +75,10 @@
 #define C_BOSS                0xE0
 #define C_BOSS_DARK           0x80
 
-typedef enum { ST_MENU, ST_PLAY, ST_PAUSE, ST_GAMEOVER } state_t;
+typedef enum { ST_MENU, ST_BOSS_DIFF, ST_PLAY, ST_PAUSE, ST_GAMEOVER } state_t;
 typedef enum { DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT } direction_t;
 typedef enum { MODE_BOSS, MODE_CHALLENGE, MODE_WRAP, MODE_COUNT } play_mode_t;
+typedef enum { DIFF_NORMAL = 0, DIFF_HARD, DIFF_EXTREME, DIFF_COUNT } difficulty_t;
 typedef enum { ITEM_NONE = 0, ITEM_FEVER, ITEM_TRIM, ITEM_MINE } item_t;
 typedef enum {
     BOSS_PATROL = 0,
@@ -123,30 +88,27 @@ typedef enum {
     BOSS_RETREAT
 } boss_ai_t;
 
-/* Daftar ID Serangan pada Boss Datasheet */
 typedef enum {
-    ATK_TWIN_LASER = 0,   /* 2 peluru vertikal lurus dari sayap kiri & kanan */
-    ATK_AIMED_SNIPE,      /* 1 peluru presisi mengarah ke posisi kepala ular */
-    ATK_ZIGZAG_DRIFT,     /* 2 peluru berpola zigzag horizontal */
-    ATK_TRIPLE_FAN,       /* 3 peluru menyebar (-1, 0, +1 vx) */
-    ATK_SWOOP_DIVE,       /* Serangan menukik cepat + celah Stun */
-    ATK_CROSS_VOLLEY,     /* 4 peluru simultan: 2 diagonal + 2 lurus (Enrage) */
+    ATK_TWIN_LASER = 0,   
+    ATK_AIMED_SNIPE,      
+    ATK_ZIGZAG_DRIFT,     
+    ATK_TRIPLE_FAN,      
+    ATK_SWOOP_DIVE,       
+    ATK_CROSS_VOLLEY,     
     ATK_COUNT
 } boss_atk_id_t;
 
-/* Struktur Datasheet Serangan Boss */
 typedef struct {
-    uint8_t  id;          /* ID pola serangan */
-    uint8_t  telegraph;   /* Durasi warning/charge sebelum eksekusi (frame) */
-    uint8_t  cooldown;    /* Jeda sebelum serangan acak berikutnya (frame) */
-    uint8_t  shot_count;  /* Jumlah proyektil yang dilepas */
-    uint8_t  min_phase;   /* 0 = Normal & Enrage, 1 = Khusus Enrage (HP <= 4) */
-    uint8_t  weight;      /* Bobot probabilitas RNG pada datasheet */
-    uint16_t sfx_tone;    /* Nada peringatan PWM khusus tiap serangan */
-    uint8_t  tele_col;    /* Warna indikator inti Boss saat telegraph */
+    uint8_t id;          
+    uint8_t telegraph;   
+    uint8_t cooldown;    
+    uint8_t shot_count;  
+    uint8_t min_phase;   
+    uint8_t weight;      
+    uint8_t tele_col;    
+    uint8_t pad;         
 } boss_atk_spec_t;
 
-/* Pool proyektil terpadu: info bit[1:0] -> 0=mati, 1=peluru Boss, 2=Plasma pemain */
 typedef struct {
     uint8_t x;
     uint8_t y;
@@ -155,18 +117,18 @@ typedef struct {
 } projectile_t;
 
 typedef struct {
-    state_t state;
-    play_mode_t mode;
-    direction_t direction;
+    state_t      state;
+    play_mode_t  mode;
+    difficulty_t diff;
+    direction_t  direction;
 
-    /* Ring buffer badan ular */
+    
     uint16_t body[RING_SIZE];
     uint16_t head;
     uint16_t length;
 
-    /* Bitset hunian sel: uji tabrakan O(1) */
-    uint32_t occ[OCC_WORDS];   /* sel yang ditempati ular */
-    uint32_t blk[OCC_WORDS];   /* sel rintangan           */
+    uint32_t occ[OCC_WORDS];   
+    uint32_t blk[OCC_WORDS];   
 
     uint16_t food;
     uint16_t item_pos;
@@ -175,7 +137,7 @@ typedef struct {
     uint8_t  item_expired;
     uint16_t item_expired_pos;
 
-    /* State Boss Mode (Random Movement + Datasheet Attack) */
+    
     uint8_t      boss_active;
     boss_ai_t    boss_ai;
     uint8_t      boss_x;
@@ -184,6 +146,8 @@ typedef struct {
     int8_t       boss_dir;
     uint8_t      boss_dir_timer;
     uint8_t      boss_hp;
+    uint8_t      boss_max_hp;
+    uint8_t      boss_enrage_hp;
     uint8_t      boss_shield;
     uint8_t      boss_atk_id;
     uint8_t      boss_cooldown;
@@ -196,7 +160,7 @@ typedef struct {
     uint32_t     shot_step_frame;
     projectile_t shots[MAX_SHOTS];
 
-    /* Efek ledakan/clash ringan & percikan Boost */
+    
     uint8_t  fx_x;
     uint8_t  fx_y;
     uint8_t  fx_col;
@@ -204,14 +168,7 @@ typedef struct {
     uint16_t spark_pos;
     uint8_t  spark_timer;
 
-    /* Sequencer nada PWM non-blocking (hingga 4 nada berurutan) */
-    uint16_t sfx_seq[4];
-    uint8_t  sfx_dur[4];
-    uint8_t  sfx_idx;
-    uint8_t  sfx_len;
-    uint8_t  sfx_timer;
-
-    /* Rintangan statis + dinamis di Challenge Mode */
+    
     uint16_t obstacles[MAX_OBSTACLES];
     uint8_t  obstacle_count;
     uint8_t  obs_dirty;
@@ -229,6 +186,8 @@ typedef struct {
     uint32_t last_drain_frame;
 
     uint32_t last_move_frame;
+    uint8_t  base_interval;
+    uint8_t  min_interval;
     uint8_t  move_interval;
     uint8_t  step_interval;
     uint8_t  turn_locked;
@@ -240,6 +199,7 @@ typedef struct {
     uint8_t  item_dirty;
     uint8_t  won;
     uint8_t  menu_dirty;
+    uint8_t  menu_picked;
     uint8_t  keyboard_monitor;
 
     uint16_t old_head_pos;
@@ -254,20 +214,15 @@ typedef struct {
 static game_t game;
 static state_t last_drawn_state = (state_t)255;
 
-/* ============================================================================
- * BOSS ATTACK DATASHEET (Konfigurasi Terpusat Pola Serangan Boss)
- * ============================================================================ */
 static const boss_atk_spec_t BOSS_ATK_DATASHEET[ATK_COUNT] = {
-    /* id,               tele, cool, shots, phase, weight, sfx_tone, tele_col  */
-    { ATK_TWIN_LASER,    16u,  46u,  2u,    0u,    4u,     1300u,    C_ORANGE  },
-    { ATK_AIMED_SNIPE,   20u,  44u,  1u,    0u,    4u,      950u,    C_CYAN    },
-    { ATK_ZIGZAG_DRIFT,  22u,  50u,  2u,    0u,    3u,     1150u,    C_MAGENTA },
-    { ATK_TRIPLE_FAN,    24u,  52u,  3u,    0u,    3u,      850u,    C_GOLD    },
-    { ATK_SWOOP_DIVE,    26u,  60u,  0u,    0u,    2u,      700u,    C_WHITE   },
-    { ATK_CROSS_VOLLEY,  24u,  42u,  4u,    1u,    4u,      620u,    C_WHITE   }
+    { ATK_TWIN_LASER,    16u,  46u,  2u,    0u,    4u,     C_ORANGE,  0u },
+    { ATK_AIMED_SNIPE,   20u,  44u,  1u,    0u,    4u,     C_CYAN,    0u },
+    { ATK_ZIGZAG_DRIFT,  22u,  50u,  2u,    0u,    3u,     C_MAGENTA, 0u },
+    { ATK_TRIPLE_FAN,    24u,  52u,  3u,    0u,    3u,     C_GOLD,    0u },
+    { ATK_SWOOP_DIVE,    26u,  60u,  0u,    0u,    2u,     C_WHITE,   0u },
+    { ATK_CROSS_VOLLEY,  24u,  42u,  4u,    1u,    4u,     C_WHITE,   0u }
 };
 
-/* Tabel offset animasi menggantikan perkalian/pembagian di RV32I */
 static const uint8_t ANIM_OFF[9][9] = {
     {0, 0, 0, 0, 0, 0, 0, 0, 0},
     {0, 4, 4, 4, 4, 4, 4, 4, 4},
@@ -280,64 +235,12 @@ static const uint8_t ANIM_OFF[9][9] = {
     {0, 1, 1, 2, 2, 3, 3, 4, 4},
 };
 
-/* ---- Suara MMIO & Sequencer Jingle (RV32I Hardware PWM) ---------------------- */
-
-static void sfx_write_hw(uint32_t val)
-{
-#ifdef __riscv
-    *(volatile uint32_t *)SFX_MMIO_ADDR = val;
-#else
-    (void)val;
-#endif
-}
-
-static void sfx_stop(game_t *g)
-{
-    g->sfx_timer = 0;
-    g->sfx_idx = 0;
-    g->sfx_len = 0;
-    sfx_write_hw(0u);
-}
-
-static void sfx_trigger(game_t *g, uint16_t tone_div, uint8_t frames)
-{
-    g->sfx_seq[0] = tone_div;
-    g->sfx_dur[0] = frames;
-    g->sfx_idx = 0;
-    g->sfx_len = 1;
-    g->sfx_timer = frames;
-    sfx_write_hw((uint32_t)tone_div);
-}
-
-static void sfx_jingle(game_t *g,
-                       uint16_t n0, uint8_t d0,
-                       uint16_t n1, uint8_t d1,
-                       uint16_t n2, uint8_t d2,
-                       uint16_t n3, uint8_t d3)
-{
-    uint8_t len = 0;
-    if (d0 > 0) { g->sfx_seq[len] = n0; g->sfx_dur[len] = d0; len++; }
-    if (d1 > 0) { g->sfx_seq[len] = n1; g->sfx_dur[len] = d1; len++; }
-    if (d2 > 0) { g->sfx_seq[len] = n2; g->sfx_dur[len] = d2; len++; }
-    if (d3 > 0) { g->sfx_seq[len] = n3; g->sfx_dur[len] = d3; len++; }
-    if (len == 0) {
-        sfx_stop(g);
-        return;
-    }
-    g->sfx_idx = 0;
-    g->sfx_len = len;
-    g->sfx_timer = g->sfx_dur[0];
-    sfx_write_hw((uint32_t)g->sfx_seq[0]);
-}
-
-/* ---- Bitset ------------------------------------------------------------------ */
 
 static int  bit_test(const uint32_t *s, uint16_t p) { return (int)((s[p >> 5] >> (p & 31)) & 1u); }
 static void bit_set(uint32_t *s, uint16_t p)        { s[p >> 5] |=  (1u << (p & 31)); }
 static void bit_clr(uint32_t *s, uint16_t p)        { s[p >> 5] &= ~(1u << (p & 31)); }
 static void bit_zero(uint32_t *s) { for (int i = 0; i < OCC_WORDS; i++) s[i] = 0; }
 
-/* ---- Utilitas ---------------------------------------------------------------- */
 
 static void draw_center(int y, const char *s, uint8_t col, int scale)
 {
@@ -395,10 +298,10 @@ static int level_for_score(int score)
     return level;
 }
 
-static uint8_t interval_for_score(int score)
+static uint8_t interval_for_score(const game_t *g, int score)
 {
-    int interval = START_INTERVAL - ((level_for_score(score) - 1) >> 1);
-    if (interval < MIN_INTERVAL) interval = MIN_INTERVAL;
+    int interval = (int)g->base_interval - ((level_for_score(score) - 1) >> 1);
+    if (interval < (int)g->min_interval) interval = (int)g->min_interval;
     return (uint8_t)interval;
 }
 
@@ -433,6 +336,20 @@ static const char *mode_tag(play_mode_t mode)
     return "W";
 }
 
+static const char *diff_name(difficulty_t diff)
+{
+    if (diff == DIFF_NORMAL) return "NORMAL";
+    if (diff == DIFF_HARD) return "HARD";
+    return "EXTREME";
+}
+
+static const char *diff_desc(difficulty_t diff)
+{
+    if (diff == DIFF_NORMAL) return "HP 8 - BALANCED";
+    if (diff == DIFF_HARD) return "HP 12 - FAST AI";
+    return "HP 10 - IMPOSSIBLE";
+}
+
 static uint8_t seg_color(int ring_idx, uint8_t boosting)
 {
     if (boosting) return C_BOOST_BODY;
@@ -453,7 +370,6 @@ static uint16_t rand_play_cell(void)
 
 static int iabs(int v) { return v < 0 ? -v : v; }
 
-/* ---- Render objek arena -------------------------------------------------------- */
 
 static void draw_food(uint16_t pos)
 {
@@ -495,8 +411,8 @@ static void draw_boss(const game_t *g)
     if (!g->boss_active) return;
     int px = (int)g->boss_x << 2;
     int py = (int)g->boss_y << 2;
-    int bw = BOSS_W << 2;   /* 12 px */
-    int bh = BOSS_H << 2;   /* 12 px */
+    int bw = BOSS_W << 2;   
+    int bh = BOSS_H << 2;   
     uint8_t blink = (uint8_t)((frame_count() >> 2) & 1u);
     uint8_t hurt = (g->boss_hurt_timer > 0 && ((g->boss_hurt_timer >> 1) & 1u));
 
@@ -519,14 +435,13 @@ static void draw_boss(const game_t *g)
         body_col = C_ORANGE;
         edge_col = C_GOLD;
         core_col = blink ? C_CYAN : C_WHITE;
-    } else if (g->boss_hp <= BOSS_ENRAGE_HP) {
+    } else if (g->boss_hp <= g->boss_enrage_hp) {
         body_col = blink ? C_BOSS : C_MAGENTA;
     }
 
     fb_rect(px, py, bw, bh, body_col);
     fb_frame(px, py, bw, bh, g->boss_shield ? C_CYAN : edge_col);
 
-    /* Sayap meriam kiri/kanan + inti energi sesuai datasheet */
     fb_rect(px + 1, py + bh - 3, 2, 3, wing_col);
     fb_rect(px + bw - 3, py + bh - 3, 2, 3, wing_col);
     fb_rect(px + 4, py + 4, 4, 4, core_col);
@@ -557,23 +472,77 @@ static void draw_shot_cell(int x, int y, uint8_t info)
     }
 }
 
+static void draw_obstacle(uint16_t pos)
+{
+    int px = POS_X(pos) << 2, py = POS_Y(pos) << 2;
+
+    fb_rect(px, py, CELL_SIZE, CELL_SIZE, C_OBSTACLE);
+    fb_frame(px, py, CELL_SIZE, CELL_SIZE, C_OBSTACLE_DARK);
+    fb_pixel(px + 1, py + 1, C_WHITE);
+}
+
+static void draw_head_box(int px, int py, uint8_t boosting, direction_t dir)
+{
+    uint8_t eye_col = boosting ? C_CYAN : C_BG;
+    fb_rect(px, py, CELL_SIZE, CELL_SIZE, boosting ? C_BOOST_HEAD : C_HEAD);
+
+    if (dir == DIR_UP) {
+        fb_pixel(px + 1, py + 1, eye_col);
+        fb_pixel(px + 2, py + 1, eye_col);
+        fb_pixel(px + 1, py + 3, boosting ? C_GOLD : C_FOOD);
+    } else if (dir == DIR_DOWN) {
+        fb_pixel(px + 1, py + 2, eye_col);
+        fb_pixel(px + 2, py + 2, eye_col);
+        fb_pixel(px + 2, py,     boosting ? C_GOLD : C_FOOD);
+    } else if (dir == DIR_LEFT) {
+        fb_pixel(px + 1, py + 1, eye_col);
+        fb_pixel(px + 1, py + 2, eye_col);
+        fb_pixel(px + 3, py + 1, boosting ? C_GOLD : C_FOOD);
+    } else {
+        fb_pixel(px + 2, py + 1, eye_col);
+        fb_pixel(px + 2, py + 2, eye_col);
+        fb_pixel(px,     py + 2, boosting ? C_GOLD : C_FOOD);
+    }
+}
+
 static void restore_cell_object(const game_t *g, uint16_t pos)
 {
+    int x = POS_X(pos), y = POS_Y(pos);
+
     if (pos == g->food) {
         draw_food(pos);
-    } else if (g->item_type != ITEM_NONE && pos == g->item_pos) {
+        return;
+    }
+    if (g->item_type != ITEM_NONE && pos == g->item_pos) {
         draw_tactical_item(g);
-    } else if (!boss_contains(g, pos)) {
-        if (bit_test(g->occ, pos)) {
-            draw_cell(POS_X(pos), POS_Y(pos),
-                      g->boosting ? C_BOOST_BODY : C_SNAKE);
-        } else if (!bit_test(g->blk, pos)) {
-            erase_cell(pos);
+        return;
+    }
+    if (boss_contains(g, pos))
+        return;
+
+    if (g->length > 0 && pos == body_at_offset(g, 0)) {
+        draw_head_box(x << 2, y << 2, g->boosting, g->direction);
+        return;
+    }
+    if (bit_test(g->occ, pos)) {
+        draw_cell(x, y, g->boosting ? C_BOOST_BODY : C_SNAKE);
+        return;
+    }
+    if (bit_test(g->blk, pos)) {
+        draw_obstacle(pos);
+        return;
+    }
+
+    erase_cell(pos);
+    for (int i = 0; i < MAX_SHOTS; i++) {
+        if ((g->shots[i].info & SHOT_TYPE_MASK) != 0u &&
+            (int)g->shots[i].x == x && (int)g->shots[i].y == y) {
+            draw_shot_cell(x, y, g->shots[i].info);
+            break;
         }
     }
 }
 
-/* Efek ledakan / laser clash / dash 3x3 sel yang bersih */
 static void clear_fx(game_t *g)
 {
     int cx = (int)g->fx_x;
@@ -605,7 +574,7 @@ static void draw_fx(const game_t *g)
 {
     int px = ((int)g->fx_x << 2) + 1;
     int py = ((int)g->fx_y << 2) + 1;
-    int r = 7 - (int)g->fx_timer;
+    int r = 6 - (int)g->fx_timer;
     uint8_t c = (g->fx_timer & 1u) ? C_WHITE : g->fx_col;
 
     if (px - r >= 4 && py - r >= 16)
@@ -618,16 +587,6 @@ static void draw_fx(const game_t *g)
         fb_pixel(px + r + 1, py + r + 1, c);
 }
 
-static void draw_obstacle(uint16_t pos)
-{
-    int px = POS_X(pos) << 2, py = POS_Y(pos) << 2;
-
-    fb_rect(px, py, CELL_SIZE, CELL_SIZE, C_OBSTACLE);
-    fb_frame(px, py, CELL_SIZE, CELL_SIZE, C_OBSTACLE_DARK);
-    fb_pixel(px + 1, py + 1, C_WHITE);
-}
-
-/* ---- Render ular inkremental & kepala dinamis ----------------------------------- */
 
 typedef struct {
     uint16_t head_old;
@@ -645,30 +604,6 @@ typedef struct {
 static anim_t anim;
 
 static int dir_mul(int d, int v) { return d > 0 ? v : (d < 0 ? -v : 0); }
-
-static void draw_head_box(int px, int py, uint8_t boosting, direction_t dir)
-{
-    uint8_t eye_col = boosting ? C_CYAN : C_BG;
-    fb_rect(px, py, CELL_SIZE, CELL_SIZE, boosting ? C_BOOST_HEAD : C_HEAD);
-
-    if (dir == DIR_UP) {
-        fb_pixel(px + 1, py + 1, eye_col);
-        fb_pixel(px + 2, py + 1, eye_col);
-        fb_pixel(px + 1, py + 3, boosting ? C_GOLD : C_FOOD);
-    } else if (dir == DIR_DOWN) {
-        fb_pixel(px + 1, py + 2, eye_col);
-        fb_pixel(px + 2, py + 2, eye_col);
-        fb_pixel(px + 2, py,     boosting ? C_GOLD : C_FOOD);
-    } else if (dir == DIR_LEFT) {
-        fb_pixel(px + 1, py + 1, eye_col);
-        fb_pixel(px + 1, py + 2, eye_col);
-        fb_pixel(px + 3, py + 1, boosting ? C_GOLD : C_FOOD);
-    } else {
-        fb_pixel(px + 2, py + 1, eye_col);
-        fb_pixel(px + 2, py + 2, eye_col);
-        fb_pixel(px,     py + 2, boosting ? C_GOLD : C_FOOD);
-    }
-}
 
 static void advance_anim(const game_t *g, int to)
 {
@@ -782,7 +717,6 @@ static void start_anim(game_t *g)
     }
 }
 
-/* ---- HUD & border ---------------------------------------------------------------- */
 
 static void draw_arena_border(const game_t *g)
 {
@@ -790,7 +724,9 @@ static void draw_arena_border(const game_t *g)
     int by = FIELD_TOP * CELL_SIZE;
     int bw = GRID_W * CELL_SIZE;
     int bh = (FIELD_BOTTOM - FIELD_TOP + 1) * CELL_SIZE;
-    uint8_t outer = g->boosting ? C_GOLD : (g->mode == MODE_BOSS ? C_ORANGE : C_BORDER);
+    uint8_t outer = g->boosting ? C_GOLD
+                  : (g->mode == MODE_BOSS && g->diff == DIFF_EXTREME ? C_FOOD
+                  : (g->mode == MODE_BOSS ? C_ORANGE : C_BORDER));
 
     if (g->mode == MODE_WRAP) {
         fb_frame(bx, by, bw, bh, C_DIM);
@@ -845,9 +781,17 @@ static void draw_hud(const game_t *g)
         fb_frame(136, 2, 20, 7, g->boss_shield ? C_CYAN : C_WHITE);
         fb_rect(138, 4, 16, 3, C_BG);
         if (g->boss_hp > 0) {
-            int hp_w = (int)g->boss_hp << 1;
+            int hp_w = (int)g->boss_hp;
+            if (g->diff == DIFF_NORMAL)
+                hp_w = (int)g->boss_hp << 1;
+            else if (g->diff == DIFF_HARD)
+                hp_w = (int)g->boss_hp + ((int)g->boss_hp >> 2);
+            else
+                hp_w = (int)g->boss_hp + ((int)g->boss_hp >> 1) + 1;
+            if (hp_w > 16) hp_w = 16;
+
             uint8_t hp_col = g->boss_shield ? C_CYAN
-                           : (g->boss_hp <= BOSS_ENRAGE_HP ? C_GOLD : C_FOOD);
+                           : (g->boss_hp <= g->boss_enrage_hp ? C_GOLD : C_FOOD);
             fb_rect(138, 4, hp_w, 3, hp_col);
         }
     } else {
@@ -860,27 +804,11 @@ static void draw_hud(const game_t *g)
 
 static void update_board_io(game_t *g)
 {
-    if (g->state == ST_PAUSE) {
-        sfx_write_hw(0u);
-    } else if (g->sfx_timer > 0) {
-        g->sfx_timer--;
-        if (g->sfx_timer == 0) {
-            g->sfx_idx++;
-            if (g->sfx_idx < g->sfx_len) {
-                g->sfx_timer = g->sfx_dur[g->sfx_idx];
-                sfx_write_hw((uint32_t)g->sfx_seq[g->sfx_idx]);
-            } else {
-                g->sfx_len = 0;
-                sfx_write_hw(0u);
-            }
-        }
-    }
-
     if (g->keyboard_monitor) {
         seg7_hex((uint16_t)(key_last_event() & 0x03FFu));
         g->seg_cache = -1;
     } else {
-        int v = (g->state == ST_MENU) ? g->best_score : g->score;
+        int v = (g->state == ST_MENU || g->state == ST_BOSS_DIFF) ? g->best_score : g->score;
         if (v != g->seg_cache) {
             int hundreds = 0, rest = v;
             while (rest >= 100 && hundreds < 99) { rest -= 100; hundreds++; }
@@ -909,14 +837,14 @@ static void draw_playfield_background(const game_t *g)
     draw_arena_border(g);
 }
 
-/* ---- Generator level, rintangan dinamis, boss, item ----------------------------- */
 
 static int cell_blocked_for_spawn(const game_t *g, uint16_t pos)
 {
+    int max_boss_y = (g->diff == DIFF_EXTREME) ? (BOSS_HOVER_MAX_Y + 2) : BOSS_HOVER_MAX_Y;
     if (bit_test(g->occ, pos) || bit_test(g->blk, pos)) return 1;
     if (g->tail_vacated && pos == g->old_tail_pos) return 1;
     if (g->boss_active) {
-        if (boss_contains(g, pos) || POS_Y(pos) <= BOSS_HOVER_MAX_Y + BOSS_H)
+        if (boss_contains(g, pos) || POS_Y(pos) <= max_boss_y + BOSS_H)
             return 1;
     }
     return 0;
@@ -928,7 +856,6 @@ static void add_obstacle(game_t *g, uint16_t pos)
     bit_set(g->blk, pos);
 }
 
-/* Memunculkan 1 rintangan baru secara aman (baik saat init maupun naik level) */
 static int spawn_single_obstacle(game_t *g, int min_head_dist, int with_fx)
 {
     uint16_t head_pos;
@@ -954,7 +881,6 @@ static int spawn_single_obstacle(game_t *g, int min_head_dist, int with_fx)
         if (g->item_type != ITEM_NONE && cand == g->item_pos) continue;
         if (iabs(x - hx) + iabs(y - hy) <= min_head_dist) continue;
 
-        /* Jaga jarak antar rintangan agar jalur arena tidak tertutup buntu */
         for (int j = 0; j < (int)g->obstacle_count; j++) {
             int ox = iabs(x - POS_X(g->obstacles[j]));
             int oy = iabs(y - POS_Y(g->obstacles[j]));
@@ -994,11 +920,26 @@ static void setup_stage(game_t *g)
         g->boss_y = (uint8_t)BOSS_HOME_Y;
         g->boss_target_y = (uint8_t)BOSS_HOME_Y;
         g->boss_dir = 1;
-        g->boss_dir_timer = 24;
-        g->boss_hp = BOSS_MAX_HP;
-        g->boss_shield = 0;
+        g->boss_dir_timer = (g->diff == DIFF_EXTREME) ? 10u : 24u;
+
+        if (g->diff == DIFF_NORMAL) {
+            g->boss_max_hp = 8u;
+            g->boss_enrage_hp = 4u;
+            g->boss_shield = 0u;
+            g->boss_cooldown = 40u;
+        } else if (g->diff == DIFF_HARD) {
+            g->boss_max_hp = 12u;
+            g->boss_enrage_hp = 6u;
+            g->boss_shield = 0u;
+            g->boss_cooldown = 28u;
+        } else {
+            g->boss_max_hp = 10u;
+            g->boss_enrage_hp = 10u;
+            g->boss_shield = 1u;
+            g->boss_cooldown = 16u;
+        }
+        g->boss_hp = g->boss_max_hp;
         g->boss_atk_id = ATK_TWIN_LASER;
-        g->boss_cooldown = 40;
         g->boss_hurt_timer = 0;
         g->boss_invuln = 0;
         g->boss_dirty = 1;
@@ -1037,7 +978,6 @@ static int place_food(game_t *g)
     }
     g->won = 1;
     g->state = ST_GAMEOVER;
-    sfx_jingle(g, 1000u, 5, 800u, 5, 650u, 5, 500u, 10);
     return 0;
 }
 
@@ -1069,56 +1009,6 @@ static void maybe_spawn_item(game_t *g)
     }
 }
 
-/* ---- Logika Boss Mode: Random Movement + Datasheet Attack ------------------------ */
-
-static void damage_boss(game_t *g, uint8_t dmg, int pts)
-{
-    if (!g->boss_active || g->boss_hp == 0) return;
-
-    if (dmg >= g->boss_hp) g->boss_hp = 0;
-    else g->boss_hp = (uint8_t)(g->boss_hp - dmg);
-
-    g->boss_hurt_timer = 12;
-    g->boss_invuln = 16;
-    g->boss_dirty = 1;
-    g->score += pts;
-    g->hud_dirty = 1;
-    trigger_fx(g, (int)g->boss_x + 1, (int)g->boss_y + 1, C_GOLD);
-
-    if (g->boss_hp == 0) {
-        g->score += 80;
-        if (g->score > g->best_score)
-            g->best_score = g->score;
-        g->won = 1;
-        g->state = ST_GAMEOVER;
-        sfx_jingle(g, 1000u, 5, 800u, 5, 650u, 5, 500u, 10);
-    } else {
-        sfx_trigger(g, 1400u, 7);
-    }
-}
-
-static void break_boss_shield(game_t *g, int pts)
-{
-    g->boss_shield = 0;
-    g->boss_shield_frame = frame_count();
-    g->boss_hurt_timer = 8;
-    g->boss_dirty = 1;
-    g->score += pts;
-    g->hud_dirty = 1;
-    trigger_fx(g, (int)g->boss_x + 1, (int)g->boss_y + 1, C_CYAN);
-    sfx_trigger(g, 1100u, 6);
-}
-
-static direction_t bounce_from_boss(const game_t *g, uint16_t head_pos)
-{
-    int hx = POS_X(head_pos);
-    int hy = POS_Y(head_pos);
-
-    if (hy >= (int)g->boss_y + BOSS_H) return DIR_DOWN;
-    if (hy < (int)g->boss_y)           return DIR_UP;
-    if (hx < (int)g->boss_x)           return DIR_LEFT;
-    return DIR_RIGHT;
-}
 
 static void move_boss_to(game_t *g, int new_x, int new_y)
 {
@@ -1138,6 +1028,61 @@ static void move_boss_to(game_t *g, int new_x, int new_y)
                 restore_cell_object(g, POS(cx, cy));
         }
     }
+}
+
+static void damage_boss(game_t *g, uint8_t dmg, int pts)
+{
+    if (!g->boss_active || g->boss_hp == 0) return;
+
+    if (dmg >= g->boss_hp) g->boss_hp = 0;
+    else g->boss_hp = (uint8_t)(g->boss_hp - dmg);
+
+    g->boss_hurt_timer = 12;
+    g->boss_invuln = (g->diff == DIFF_EXTREME) ? 22u : 16u;
+    g->boss_dirty = 1;
+    g->score += pts;
+    g->hud_dirty = 1;
+    trigger_fx(g, (int)g->boss_x + 1, (int)g->boss_y + 1, C_GOLD);
+
+    if (g->boss_hp == 0) {
+        int bonus = (g->diff == DIFF_EXTREME) ? 250
+                  : ((g->diff == DIFF_HARD) ? 140 : 80);
+        g->score += bonus;
+        if (g->score > g->best_score)
+            g->best_score = g->score;
+        g->won = 1;
+        g->state = ST_GAMEOVER;
+    } else if (g->diff == DIFF_EXTREME && g->boss_ai == BOSS_PATROL) {
+        int hx = POS_X(body_at_offset(g, 0));
+        int dodge_dir = (hx <= (int)g->boss_x + 1) ? 1 : -1;
+        int nx = (int)g->boss_x + dir_mul(dodge_dir, 3);
+        if (nx < PLAY_MIN_X + 1) nx = PLAY_MIN_X + 1;
+        if (nx > PLAY_MAX_X - BOSS_W) nx = PLAY_MAX_X - BOSS_W;
+        move_boss_to(g, nx, (int)g->boss_y);
+        if (g->boss_cooldown > 8u) g->boss_cooldown = 8u;
+    }
+}
+
+static void break_boss_shield(game_t *g, int pts)
+{
+    g->boss_shield = 0;
+    g->boss_shield_frame = frame_count();
+    g->boss_hurt_timer = 8;
+    g->boss_dirty = 1;
+    g->score += pts;
+    g->hud_dirty = 1;
+    trigger_fx(g, (int)g->boss_x + 1, (int)g->boss_y + 1, C_CYAN);
+}
+
+static direction_t bounce_from_boss(const game_t *g, uint16_t head_pos)
+{
+    int hx = POS_X(head_pos);
+    int hy = POS_Y(head_pos);
+
+    if (hy >= (int)g->boss_y + BOSS_H) return DIR_DOWN;
+    if (hy < (int)g->boss_y)           return DIR_UP;
+    if (hx < (int)g->boss_x)           return DIR_LEFT;
+    return DIR_RIGHT;
 }
 
 static void spawn_shot(game_t *g, int x, int y, int8_t vx, uint8_t info)
@@ -1161,13 +1106,13 @@ static void fire_player_plasma(game_t *g)
 {
     uint16_t head_pos;
     int hx, hy;
+    uint8_t cost = (g->diff == DIFF_EXTREME) ? 4u : 3u;
 
     if (!g->boss_active || g->state != ST_PLAY) return;
-    if (g->energy < PLASMA_SHOT_COST) return;
+    if (g->energy < cost) return;
 
-    g->energy = (uint8_t)(g->energy - PLASMA_SHOT_COST);
+    g->energy = (uint8_t)(g->energy - cost);
     g->hud_dirty = 1;
-    sfx_trigger(g, 1600u, 4);
 
     head_pos = body_at_offset(g, 0);
     hx = POS_X(head_pos);
@@ -1182,10 +1127,9 @@ static void fire_player_plasma(game_t *g)
     spawn_shot(g, hx, hy, 0, 2u);
 }
 
-/* Memilih serangan acak berbobot dari BOSS_ATK_DATASHEET tanpa operator % */
 static uint8_t pick_boss_attack(const game_t *g)
 {
-    uint8_t phase = (g->boss_hp <= BOSS_ENRAGE_HP) ? 1u : 0u;
+    uint8_t phase = (g->boss_hp <= g->boss_enrage_hp) ? 1u : 0u;
     uint16_t total_w = 0;
     uint8_t valid[ATK_COUNT];
     uint8_t n = 0;
@@ -1212,7 +1156,6 @@ static uint8_t pick_boss_attack(const game_t *g)
     return valid[0];
 }
 
-/* Mengeksekusi serangan sesuai spesifikasi datasheet aktif */
 static void execute_boss_datasheet_attack(game_t *g, uint32_t now)
 {
     const boss_atk_spec_t *spec = &BOSS_ATK_DATASHEET[g->boss_atk_id];
@@ -1220,39 +1163,63 @@ static void execute_boss_datasheet_attack(game_t *g, uint32_t now)
     int mid_x   = (int)g->boss_x + 1;
     int right_x = (int)g->boss_x + 2;
     int fire_y  = (int)g->boss_y + BOSS_H;
+    uint8_t cd = spec->cooldown;
 
-    g->boss_cooldown = spec->cooldown;
-    if (g->boss_hp <= BOSS_ENRAGE_HP && g->boss_cooldown > 12u)
-        g->boss_cooldown = (uint8_t)(g->boss_cooldown - 10u);
+    if (g->diff == DIFF_EXTREME) {
+        cd = (uint8_t)((cd >> 1) - 4u);
+        if (g->boss_hp <= 5u && cd > 12u) cd = (uint8_t)(cd - 4u);
+        if (cd < 12u) cd = 12u;
+    } else if (g->diff == DIFF_HARD) {
+        cd = (cd > 14u) ? (uint8_t)(cd - 12u) : 14u;
+        if (g->boss_hp <= g->boss_enrage_hp && cd > 16u)
+            cd = (uint8_t)(cd - 6u);
+    } else {
+        if (g->boss_hp <= g->boss_enrage_hp && cd > 12u)
+            cd = (uint8_t)(cd - 10u);
+    }
+    g->boss_cooldown = cd;
 
     if (spec->id == ATK_SWOOP_DIVE) {
         g->boss_ai = BOSS_DIVE;
         g->boss_ai_frame = now;
         g->boss_move_frame = now;
-        sfx_trigger(g, 820u, 5);
         return;
     }
 
     if (spec->id == ATK_TWIN_LASER) {
         spawn_shot(g, left_x,  fire_y, 0, 1u);
         spawn_shot(g, right_x, fire_y, 0, 1u);
+        if (g->diff == DIFF_EXTREME)
+            spawn_shot(g, mid_x, fire_y, 0, 1u);
     } else if (spec->id == ATK_AIMED_SNIPE) {
         int hx = POS_X(body_at_offset(g, 0));
         int8_t vx = (hx < mid_x) ? -1 : ((hx > mid_x) ? 1 : 0);
         spawn_shot(g, mid_x, fire_y, vx, 1u);
+        if (g->diff == DIFF_EXTREME) {
+            spawn_shot(g, left_x,  fire_y, vx, 1u);
+            spawn_shot(g, right_x, fire_y, vx, 1u);
+        }
     } else if (spec->id == ATK_ZIGZAG_DRIFT) {
         spawn_shot(g, left_x,  fire_y,  1, (uint8_t)(1u | SHOT_ZIGZAG));
         spawn_shot(g, right_x, fire_y, -1, (uint8_t)(1u | SHOT_ZIGZAG));
+        if (g->diff == DIFF_EXTREME)
+            spawn_shot(g, mid_x, fire_y, (rand16() & 1u) ? 1 : -1,
+                       (uint8_t)(1u | SHOT_ZIGZAG));
     } else if (spec->id == ATK_TRIPLE_FAN) {
         spawn_shot(g, left_x,  fire_y, -1, 1u);
         spawn_shot(g, mid_x,   fire_y,  0, 1u);
         spawn_shot(g, right_x, fire_y,  1, 1u);
+        if (g->diff == DIFF_EXTREME) {
+            spawn_shot(g, left_x,  fire_y, -2, 1u);
+            spawn_shot(g, right_x, fire_y,  2, 1u);
+        }
     } else {
-        /* ATK_CROSS_VOLLEY: 2 diagonal luar + 2 lurus dalam */
         spawn_shot(g, left_x,  fire_y, -1, 1u);
         spawn_shot(g, left_x,  fire_y,  0, 1u);
         spawn_shot(g, right_x, fire_y,  0, 1u);
         spawn_shot(g, right_x, fire_y,  1, 1u);
+        if (g->diff == DIFF_EXTREME)
+            spawn_shot(g, mid_x, fire_y, (rand16() & 1u) ? 1 : -1, 1u);
     }
 
     g->boss_ai = BOSS_PATROL;
@@ -1260,9 +1227,12 @@ static void execute_boss_datasheet_attack(game_t *g, uint32_t now)
     g->boss_dirty = 1;
 }
 
-/* Gerak acak Boss: perubahan arah strafe, jeda hover, altitude Y, & quick dash */
 static void update_boss_random_motion(game_t *g, uint32_t now, uint32_t move_iv)
 {
+    uint8_t max_hover = (g->diff == DIFF_EXTREME) ? (BOSS_HOVER_MAX_Y + 2)
+                      : ((g->diff == DIFF_HARD) ? (BOSS_HOVER_MAX_Y + 1)
+                      : BOSS_HOVER_MAX_Y);
+
     if (g->boss_dir_timer > 0) {
         g->boss_dir_timer--;
     } else {
@@ -1271,20 +1241,21 @@ static void update_boss_random_motion(game_t *g, uint32_t now, uint32_t move_iv)
         int hx = POS_X(body_at_offset(g, 0));
         int mid_x = (int)g->boss_x + 1;
 
-        g->boss_dir_timer = (uint8_t)(14u + ((r >> 3) & 31u));
+        g->boss_dir_timer = (g->diff == DIFF_EXTREME)
+                          ? (uint8_t)(8u + ((r >> 3) & 15u))
+                          : (uint8_t)(14u + ((r >> 3) & 31u));
 
         if (choice <= 2u) {
             g->boss_dir = -1;
         } else if (choice <= 5u) {
             g->boss_dir = 1;
-        } else if (choice == 6u) {
-            g->boss_dir = 0; /* Hover berhenti sejenak */
+        } else if (choice == 6u && g->diff != DIFF_EXTREME) {
+            g->boss_dir = 0;
         } else {
-            /* Feint ke arah pemain + ubah ketinggian terbang acak */
             g->boss_dir = (hx < mid_x) ? -1 : 1;
-            g->boss_target_y = (uint8_t)(BOSS_HOME_Y + ((r >> 8) & 1u) * 2);
-            if (g->boss_target_y > BOSS_HOVER_MAX_Y)
-                g->boss_target_y = BOSS_HOVER_MAX_Y;
+            g->boss_target_y = (uint8_t)(BOSS_HOME_Y + ((r >> 8) & 3u));
+            if (g->boss_target_y > max_hover)
+                g->boss_target_y = max_hover;
         }
     }
 
@@ -1294,14 +1265,36 @@ static void update_boss_random_motion(game_t *g, uint32_t now, uint32_t move_iv)
 
     int step = 1;
     uint16_t dash_rng = rand16();
-    /* Peluang Quick Dash 2 sel untuk menghindar secara acak */
-    if (g->boss_dir != 0 && (dash_rng & 15u) == 0u) {
-        step = 2;
-        trigger_fx(g, (int)g->boss_x + 1, (int)g->boss_y + 1, C_CYAN);
-        sfx_trigger(g, 1900u, 3);
+
+    if (g->diff == DIFF_EXTREME) {
+        int boss_bottom = (int)g->boss_y + BOSS_H;
+        for (int i = 0; i < MAX_SHOTS; i++) {
+            if ((g->shots[i].info & SHOT_TYPE_MASK) == 2u) {
+                int sx = (int)g->shots[i].x;
+                int sy = (int)g->shots[i].y;
+                if (sy >= boss_bottom && sy <= boss_bottom + 6 &&
+                    sx >= (int)g->boss_x - 1 && sx <= (int)g->boss_x + BOSS_W) {
+                    int space_left = (int)g->boss_x - (PLAY_MIN_X + 1);
+                    int space_right = (PLAY_MAX_X - BOSS_W) - (int)g->boss_x;
+                    g->boss_dir = (space_right >= space_left) ? 1 : -1;
+                    step = 3;
+                    trigger_fx(g, (int)g->boss_x + 1, (int)g->boss_y + 1, C_CYAN);
+                    break;
+                }
+            }
+        }
     }
 
-    int next_bx = (int)g->boss_x + (int)g->boss_dir * step;
+    if (step == 1 && g->boss_dir != 0) {
+        uint16_t dash_mask = (g->diff == DIFF_EXTREME) ? 3u
+                           : ((g->diff == DIFF_HARD) ? 7u : 15u);
+        if ((dash_rng & dash_mask) == 0u) {
+            step = (g->diff == DIFF_EXTREME) ? 3 : 2;
+            trigger_fx(g, (int)g->boss_x + 1, (int)g->boss_y + 1, C_CYAN);
+        }
+    }
+
+    int next_bx = (int)g->boss_x + dir_mul((int)g->boss_dir, step);
     int next_by = (int)g->boss_y;
 
     if (next_bx < PLAY_MIN_X + 1) {
@@ -1320,7 +1313,7 @@ static void update_boss_random_motion(game_t *g, uint32_t now, uint32_t move_iv)
 
 static void update_boss(game_t *g, uint32_t now)
 {
-    uint32_t move_iv;
+    uint32_t move_iv, shot_iv, dive_iv, shield_cd, stun_dur;
     uint16_t head_pos;
 
     if (!g->boss_active || g->state != ST_PLAY) return;
@@ -1332,15 +1325,35 @@ static void update_boss(game_t *g, uint32_t now)
     if (g->boss_invuln > 0)
         g->boss_invuln--;
 
-    if (!g->boss_shield && g->boss_hp <= 6 &&
-        (uint32_t)(now - g->boss_shield_frame) >= 340u) {
+    shield_cd = (g->diff == DIFF_EXTREME) ? 160u
+              : ((g->diff == DIFF_HARD) ? 250u : 340u);
+    uint8_t shield_hp_thresh = (g->diff == DIFF_EXTREME) ? 8u
+                             : ((g->diff == DIFF_HARD) ? 9u : 6u);
+
+    if (!g->boss_shield && g->boss_hp <= shield_hp_thresh &&
+        (uint32_t)(now - g->boss_shield_frame) >= shield_cd) {
         g->boss_shield = 1;
         g->boss_shield_frame = now;
         g->boss_dirty = 1;
         g->hud_dirty = 1;
     }
 
-    move_iv = (g->boss_hp <= BOSS_ENRAGE_HP) ? BOSS_MOVE_ENRAGE : BOSS_MOVE_NORMAL;
+    if (g->diff == DIFF_EXTREME) {
+        move_iv = (g->boss_hp <= 5u) ? 4u : 5u;
+        shot_iv = 3u;
+        dive_iv = 2u;
+        stun_dur = 26u;
+    } else if (g->diff == DIFF_HARD) {
+        move_iv = (g->boss_hp <= g->boss_enrage_hp) ? 6u : 9u;
+        shot_iv = 4u;
+        dive_iv = 3u;
+        stun_dur = 40u;
+    } else {
+        move_iv = (g->boss_hp <= g->boss_enrage_hp) ? 8u : 12u;
+        shot_iv = 5u;
+        dive_iv = 4u;
+        stun_dur = 54u;
+    }
 
     if (g->boss_ai == BOSS_PATROL) {
         update_boss_random_motion(g, now, move_iv);
@@ -1348,21 +1361,24 @@ static void update_boss(game_t *g, uint32_t now)
         if (g->boss_cooldown > 0) {
             g->boss_cooldown--;
         } else {
-            const boss_atk_spec_t *spec;
             g->boss_atk_id = pick_boss_attack(g);
-            spec = &BOSS_ATK_DATASHEET[g->boss_atk_id];
             g->boss_ai = BOSS_TELEGRAPH;
             g->boss_ai_frame = now;
             g->boss_dirty = 1;
-            sfx_trigger(g, spec->sfx_tone, 4);
         }
     } else if (g->boss_ai == BOSS_TELEGRAPH) {
         const boss_atk_spec_t *spec = &BOSS_ATK_DATASHEET[g->boss_atk_id];
+        uint32_t tele_dur = (uint32_t)spec->telegraph;
+        if (g->diff == DIFF_EXTREME) {
+            tele_dur >>= 1;
+            if (tele_dur < 8u) tele_dur = 8u;
+        } else if (g->diff == DIFF_HARD && tele_dur > 12u) {
+            tele_dur -= 4u;
+        }
         g->boss_dirty = 1;
 
-        /* Jika serangan adalah SWOOP_DIVE, Boss membidik X ular saat telegraph */
         if (spec->id == ATK_SWOOP_DIVE &&
-            (uint32_t)(now - g->boss_move_frame) >= 6u) {
+            (uint32_t)(now - g->boss_move_frame) >= (g->diff == DIFF_EXTREME ? 3u : 6u)) {
             int hx = POS_X(body_at_offset(g, 0));
             int mid_x = (int)g->boss_x + 1;
             int nx = (int)g->boss_x + ((hx < mid_x) ? -1 : ((hx > mid_x) ? 1 : 0));
@@ -1371,12 +1387,13 @@ static void update_boss(game_t *g, uint32_t now)
                 move_boss_to(g, nx, (int)g->boss_y);
         }
 
-        if ((uint32_t)(now - g->boss_ai_frame) >= (uint32_t)spec->telegraph)
+        if ((uint32_t)(now - g->boss_ai_frame) >= tele_dur)
             execute_boss_datasheet_attack(g, now);
     } else if (g->boss_ai == BOSS_DIVE) {
-        if ((uint32_t)(now - g->boss_move_frame) >= BOSS_DIVE_INTERVAL) {
+        int dive_limit = (g->diff == DIFF_EXTREME) ? (BOSS_DIVE_MAX_Y + 2) : BOSS_DIVE_MAX_Y;
+        if ((uint32_t)(now - g->boss_move_frame) >= dive_iv) {
             g->boss_move_frame = now;
-            if ((int)g->boss_y < BOSS_DIVE_MAX_Y) {
+            if ((int)g->boss_y < dive_limit) {
                 move_boss_to(g, (int)g->boss_x, (int)g->boss_y + 1);
             } else {
                 g->boss_ai = BOSS_STUN;
@@ -1386,12 +1403,12 @@ static void update_boss(game_t *g, uint32_t now)
         }
     } else if (g->boss_ai == BOSS_STUN) {
         g->boss_dirty = 1;
-        if ((uint32_t)(now - g->boss_ai_frame) >= 54u) {
+        if ((uint32_t)(now - g->boss_ai_frame) >= stun_dur) {
             g->boss_ai = BOSS_RETREAT;
             g->boss_move_frame = now;
         }
     } else {
-        if ((uint32_t)(now - g->boss_move_frame) >= BOSS_DIVE_INTERVAL) {
+        if ((uint32_t)(now - g->boss_move_frame) >= dive_iv) {
             g->boss_move_frame = now;
             if ((int)g->boss_y > BOSS_HOME_Y) {
                 move_boss_to(g, (int)g->boss_x, (int)g->boss_y - 1);
@@ -1416,12 +1433,11 @@ static void update_boss(game_t *g, uint32_t now)
             }
         } else if (g->boss_invuln == 0) {
             g->state = ST_GAMEOVER;
-            sfx_jingle(g, 1600u, 5, 2100u, 5, 2800u, 5, 3800u, 9);
             return;
         }
     }
 
-    if ((uint32_t)(now - g->shot_step_frame) >= SHOT_STEP_INTERVAL) {
+    if ((uint32_t)(now - g->shot_step_frame) >= shot_iv) {
         g->shot_step_frame = now;
         head_pos = body_at_offset(g, 0);
 
@@ -1434,13 +1450,13 @@ static void update_boss(game_t *g, uint32_t now)
             if (stype == 0u) continue;
 
             old_p = POS(g->shots[i].x, g->shots[i].y);
-            restore_cell_object(g, old_p);
 
             if (stype == 2u) {
                 ny = (int)g->shots[i].y - 1;
                 nx = (int)g->shots[i].x;
                 if (ny < PLAY_MIN_Y) {
                     g->shots[i].info = 0;
+                    restore_cell_object(g, old_p);
                     continue;
                 }
 
@@ -1450,22 +1466,24 @@ static void update_boss(game_t *g, uint32_t now)
                         (int)g->shots[j].x == nx &&
                         ((int)g->shots[j].y == ny || (int)g->shots[j].y == ny + 1)) {
                         uint16_t bp = POS(g->shots[j].x, g->shots[j].y);
+                        g->shots[i].info = 0;
                         g->shots[j].info = 0;
+                        restore_cell_object(g, old_p);
                         restore_cell_object(g, bp);
                         clashed = 1;
                         break;
                     }
                 }
                 if (clashed) {
-                    g->shots[i].info = 0;
                     g->score += 4;
                     g->hud_dirty = 1;
                     trigger_fx(g, nx, ny, C_CYAN);
-                    sfx_trigger(g, 1050u, 5);
                     continue;
                 }
 
                 g->shots[i].y = (uint8_t)ny;
+                restore_cell_object(g, old_p);
+
                 if (boss_contains_xy(g, nx, ny)) {
                     g->shots[i].info = 0;
                     if (g->boss_shield) {
@@ -1497,6 +1515,7 @@ static void update_boss(game_t *g, uint32_t now)
 
                 if (ny > PLAY_MAX_Y) {
                     g->shots[i].info = 0;
+                    restore_cell_object(g, old_p);
                     continue;
                 }
 
@@ -1506,23 +1525,24 @@ static void update_boss(game_t *g, uint32_t now)
                         (int)g->shots[j].x == nx &&
                         ((int)g->shots[j].y == ny || (int)g->shots[j].y == ny - 1)) {
                         uint16_t pp = POS(g->shots[j].x, g->shots[j].y);
+                        g->shots[i].info = 0;
                         g->shots[j].info = 0;
+                        restore_cell_object(g, old_p);
                         restore_cell_object(g, pp);
                         clashed = 1;
                         break;
                     }
                 }
                 if (clashed) {
-                    g->shots[i].info = 0;
                     g->score += 4;
                     g->hud_dirty = 1;
                     trigger_fx(g, nx, ny, C_CYAN);
-                    sfx_trigger(g, 1050u, 5);
                     continue;
                 }
 
                 g->shots[i].x = (uint8_t)nx;
                 g->shots[i].y = (uint8_t)ny;
+                restore_cell_object(g, old_p);
                 new_p = POS(nx, ny);
 
                 if (new_p == head_pos) {
@@ -1532,11 +1552,9 @@ static void update_boss(game_t *g, uint32_t now)
                         g->score += 3;
                         g->hud_dirty = 1;
                         draw_shot_cell(nx, ny, 2u);
-                        sfx_trigger(g, 1200u, 4);
                     } else if (g->boss_invuln == 0) {
                         g->shots[i].info = 0;
                         g->state = ST_GAMEOVER;
-                        sfx_jingle(g, 1600u, 5, 2100u, 5, 2800u, 5, 3800u, 9);
                         return;
                     }
                 } else if (bit_test(g->occ, new_p)) {
@@ -1555,13 +1573,15 @@ static void update_boss(game_t *g, uint32_t now)
     }
 }
 
-/* ---- Keadaan & logika permainan ---------------------------------------------------- */
 
 static void start_new_game(game_t *g)
 {
     const int start_x = GRID_W / 2 - 4;
     const int start_y = (PLAY_MIN_Y + PLAY_MAX_Y) / 2 + 3;
     uint32_t now = frame_count();
+
+    if (g->mode != MODE_BOSS)
+        g->diff = DIFF_NORMAL;
 
     g->state = ST_PLAY;
     g->direction = DIR_RIGHT;
@@ -1572,12 +1592,26 @@ static void start_new_game(game_t *g)
     g->combo = 1;
     g->max_combo = 1;
     g->last_eat_frame = 0;
-    g->energy = 10;
+
+    if (g->mode == MODE_BOSS && g->diff == DIFF_EXTREME) {
+        g->energy = 6u;
+        g->base_interval = 6u;
+        g->min_interval = 3u;
+    } else if (g->mode == MODE_BOSS && g->diff == DIFF_HARD) {
+        g->energy = 8u;
+        g->base_interval = 7u;
+        g->min_interval = 3u;
+    } else {
+        g->energy = 10u;
+        g->base_interval = 8u;
+        g->min_interval = 4u;
+    }
+
     g->boosting = 0;
     g->prev_boosting = 0;
     g->last_drain_frame = now;
-    g->move_interval = START_INTERVAL;
-    g->step_interval = START_INTERVAL;
+    g->move_interval = g->base_interval;
+    g->step_interval = g->base_interval;
     g->turn_locked = 0;
     g->moved = 0;
     g->grew = 0;
@@ -1600,7 +1634,6 @@ static void start_new_game(game_t *g)
 
     setup_stage(g);
     place_food(g);
-    sfx_jingle(g, 1500u, 3, 1200u, 3, 950u, 3, 750u, 5);
 }
 
 static int is_opposite(direction_t a, direction_t b)
@@ -1623,14 +1656,24 @@ static void cycle_mode(game_t *g, int delta)
     if (m < 0) m = MODE_COUNT - 1;
     if (m >= MODE_COUNT) m = 0;
     g->mode = (play_mode_t)m;
+    g->menu_picked = 1;
     g->menu_dirty = 1;
-    sfx_trigger(g, 1800u, 2);
+}
+
+static void cycle_diff(game_t *g, int delta)
+{
+    int d = (int)g->diff + delta;
+    if (d < 0) d = DIFF_COUNT - 1;
+    if (d >= DIFF_COUNT) d = 0;
+    g->diff = (difficulty_t)d;
+    g->menu_dirty = 1;
 }
 
 static void game_init(game_t *g)
 {
     g->state = ST_MENU;
     g->mode = MODE_BOSS;
+    g->diff = DIFF_NORMAL;
     g->score = 0;
     g->best_score = 0;
     g->cur_level = 1;
@@ -1643,6 +1686,7 @@ static void game_init(game_t *g)
     g->fx_timer = 0;
     g->spark_timer = 0;
     g->menu_dirty = 0;
+    g->menu_picked = 0;
     g->hud_dirty = 0;
     g->food_dirty = 0;
     g->item_dirty = 0;
@@ -1653,7 +1697,6 @@ static void game_init(game_t *g)
     g->seg_cache = -1;
     bit_zero(g->occ);
     bit_zero(g->blk);
-    sfx_stop(g);
     last_drawn_state = (state_t)255;
 }
 
@@ -1670,8 +1713,32 @@ static void game_input(game_t *g)
         else if (key_pressed(KEY_RIGHT) || key_pressed(KEY_D))
             cycle_mode(g, 1);
 
+        if (key_pressed(KEY_ENTER) || key_pressed(KEY_SPACE)) {
+            if (g->mode == MODE_BOSS) {
+                g->state = ST_BOSS_DIFF;
+                g->menu_dirty = 1;
+            } else {
+                start_new_game(g);
+            }
+        }
+        return;
+    }
+
+    if (g->state == ST_BOSS_DIFF) {
+        if (key_pressed(KEY_UP) || key_pressed(KEY_W) ||
+            key_pressed(KEY_LEFT) || key_pressed(KEY_A))
+            cycle_diff(g, -1);
+        else if (key_pressed(KEY_DOWN) || key_pressed(KEY_S) ||
+                 key_pressed(KEY_RIGHT) || key_pressed(KEY_D))
+            cycle_diff(g, 1);
+
         if (key_pressed(KEY_ENTER) || key_pressed(KEY_SPACE))
             start_new_game(g);
+        else if (key_pressed(KEY_ESC)) {
+            g->state = ST_MENU;
+            g->menu_picked = 0;
+            g->menu_dirty = 1;
+        }
         return;
     }
 
@@ -1687,8 +1754,8 @@ static void game_input(game_t *g)
             g->shot_step_frame = now;
         } else if (key_pressed(KEY_ESC)) {
             g->state = ST_MENU;
+            g->menu_picked = 0;
             g->menu_dirty = 1;
-            sfx_stop(g);
         }
         return;
     }
@@ -1698,18 +1765,17 @@ static void game_input(game_t *g)
             start_new_game(g);
         else if (key_pressed(KEY_ESC)) {
             g->state = ST_MENU;
+            g->menu_picked = 0;
             g->menu_dirty = 1;
-            sfx_stop(g);
         }
         return;
     }
 
-    /* ST_PLAY */
     if (key_pressed(KEY_P)) { g->state = ST_PAUSE; return; }
     if (key_pressed(KEY_ESC)) {
         g->state = ST_MENU;
+        g->menu_picked = 0;
         g->menu_dirty = 1;
-        sfx_stop(g);
         return;
     }
 
@@ -1796,7 +1862,6 @@ static void game_update(game_t *g)
     if (nx < PLAY_MIN_X || nx > PLAY_MAX_X || ny < PLAY_MIN_Y || ny > PLAY_MAX_Y) {
         if (g->mode != MODE_WRAP) {
             g->state = ST_GAMEOVER;
-            sfx_jingle(g, 1600u, 5, 2100u, 5, 2800u, 5, 3800u, 9);
             return;
         }
         if (nx < PLAY_MIN_X) nx = PLAY_MAX_X;
@@ -1812,7 +1877,6 @@ static void game_update(game_t *g)
             g->direction = bounce_from_boss(g, head_pos);
             if (g->boss_shield) {
                 g->boss_invuln = 12;
-                sfx_trigger(g, 2400u, 4);
             } else {
                 uint8_t dmg = (g->boss_ai == BOSS_STUN) ? 2u : 1u;
                 if (g->boss_ai == BOSS_STUN) g->boss_ai = BOSS_RETREAT;
@@ -1822,7 +1886,6 @@ static void game_update(game_t *g)
         }
         if (g->boss_invuln == 0) {
             g->state = ST_GAMEOVER;
-            sfx_jingle(g, 1600u, 5, 2100u, 5, 2800u, 5, 3800u, 9);
             return;
         }
         return;
@@ -1830,7 +1893,6 @@ static void game_update(game_t *g)
 
     if (bit_test(g->blk, next_pos)) {
         g->state = ST_GAMEOVER;
-        sfx_jingle(g, 1600u, 5, 2100u, 5, 2800u, 5, 3800u, 9);
         return;
     }
 
@@ -1843,11 +1905,9 @@ static void game_update(game_t *g)
                 g->score += 3;
                 g->hud_dirty = 1;
                 draw_shot_cell(g->shots[i].x, g->shots[i].y, 2u);
-                sfx_trigger(g, 1200u, 4);
             } else if (g->boss_invuln == 0) {
                 g->shots[i].info = 0;
                 g->state = ST_GAMEOVER;
-                sfx_jingle(g, 1600u, 5, 2100u, 5, 2800u, 5, 3800u, 9);
                 return;
             }
         }
@@ -1860,13 +1920,11 @@ static void game_update(game_t *g)
 
     if (hit_item && g->item_type == ITEM_MINE && !g->boosting) {
         g->state = ST_GAMEOVER;
-        sfx_jingle(g, 1600u, 5, 2100u, 5, 2800u, 5, 3800u, 9);
         return;
     }
 
     if (bit_test(g->occ, next_pos) && (grow || next_pos != tail_pos)) {
         g->state = ST_GAMEOVER;
-        sfx_jingle(g, 1600u, 5, 2100u, 5, 2800u, 5, 3800u, 9);
         return;
     }
 
@@ -1883,6 +1941,7 @@ static void game_update(game_t *g)
         g->length++;
 
     if (eat_food) {
+        uint8_t egain = (g->mode == MODE_BOSS && g->diff != DIFF_NORMAL) ? 2u : 3u;
         if (g->last_eat_frame != 0 &&
             (uint32_t)(now - g->last_eat_frame) < COMBO_WINDOW) {
             if (g->combo < MAX_COMBO) g->combo++;
@@ -1897,8 +1956,8 @@ static void game_update(game_t *g)
             if (g->boosting) pts <<= 1;
             g->score += pts;
         }
-        g->energy = (g->energy + 3 > MAX_ENERGY) ? MAX_ENERGY : (uint8_t)(g->energy + 3);
-        sfx_trigger(g, (uint16_t)(1500u - ((uint16_t)g->combo << 7)), 4);
+        g->energy = (g->energy + egain > MAX_ENERGY)
+                  ? MAX_ENERGY : (uint8_t)(g->energy + egain);
 
         if (g->mode == MODE_BOSS && g->boosting && g->boss_invuln == 0) {
             if (g->boss_shield) break_boss_shield(g, 5);
@@ -1915,7 +1974,6 @@ static void game_update(game_t *g)
         if (g->item_type == ITEM_FEVER) {
             g->score += (g->boosting ? 10 : 5);
             g->energy = MAX_ENERGY;
-            sfx_jingle(g, 1200u, 3, 950u, 3, 750u, 5, 0u, 0);
 
             if (g->mode == MODE_BOSS && g->boss_active) {
                 for (int i = 0; i < MAX_SHOTS; i++) {
@@ -1925,14 +1983,18 @@ static void game_update(game_t *g)
                         restore_cell_object(g, sp);
                     }
                 }
-                g->boss_shield = 0;
-                damage_boss(g, 2, 15);
+                if (g->diff == DIFF_EXTREME) {
+                    if (g->boss_shield) break_boss_shield(g, 8);
+                    else damage_boss(g, 1, 15);
+                } else {
+                    g->boss_shield = 0;
+                    damage_boss(g, 2, 15);
+                }
                 if (g->state != ST_PLAY) return;
             }
         } else if (g->item_type == ITEM_TRIM) {
             int k = 0;
             g->score += 3;
-            sfx_trigger(g, 1350u, 5);
             while (k < 3 && g->length > START_LENGTH) {
                 uint16_t cell = body_at_offset(g, (int)g->length - 1);
                 bit_clr(g->occ, cell);
@@ -1946,31 +2008,29 @@ static void game_update(game_t *g)
             g->score += 4;
             g->energy = (g->energy + 2 > MAX_ENERGY) ? MAX_ENERGY : (uint8_t)(g->energy + 2);
             trigger_fx(g, nx, ny, C_GOLD);
-            sfx_trigger(g, 1150u, 6);
         }
         g->item_type = ITEM_NONE;
         g->hud_dirty = 1;
     }
 
-    /* Progresi level & rintangan dinamis di Challenge Mode */
     new_level = (uint8_t)level_for_score(g->score);
     if (new_level > g->cur_level) {
         g->cur_level = new_level;
         g->hud_dirty = 1;
-        if (g->mode == MODE_CHALLENGE && spawn_single_obstacle(g, 4, 1))
-            sfx_jingle(g, 1150u, 4, 850u, 4, 1050u, 5, 0u, 0);
+        if (g->mode == MODE_CHALLENGE)
+            spawn_single_obstacle(g, 4, 1);
     }
 
     if (g->score > g->best_score)
         g->best_score = g->score;
-    g->move_interval = interval_for_score(g->score);
+    g->move_interval = interval_for_score(g, g->score);
     g->moved = 1;
 }
 
-/* ---- Layar menu, jeda, game over ----------------------------------------------------- */
-
 static void draw_menu(const game_t *g)
 {
+    uint8_t sel_col = g->menu_picked ? C_SNAKE_ALT : C_GOLD;
+
     fb_clear(C_BG);
 
     fb_rect(0, 0, SCREEN_W, 12, C_PANEL);
@@ -1991,12 +2051,12 @@ static void draw_menu(const game_t *g)
     draw_center(47, "SELECT MODE", C_CYAN, 1);
 
     fb_rect(22, 55, 116, 11, C_BG);
-    fb_frame(22, 55, 116, 11, C_GOLD);
-    fb_text(27, 58, "<", C_GOLD);
-    draw_center(58, mode_name(g->mode), C_WHITE, 1);
-    fb_text(130, 58, ">", C_GOLD);
+    fb_frame(22, 55, 116, 11, sel_col);
+    fb_text(27, 58, "<", sel_col);
+    draw_center(58, mode_name(g->mode), g->menu_picked ? C_SNAKE_ALT : C_WHITE, 1);
+    fb_text(130, 58, ">", sel_col);
 
-    draw_center(68, mode_description(g->mode), C_GOLD, 1);
+    draw_center(68, mode_description(g->mode), sel_col, 1);
 
     fb_rect(30, 80, 100, 13, C_GOLD);
     fb_frame(30, 80, 100, 13, C_WHITE);
@@ -2004,6 +2064,36 @@ static void draw_menu(const game_t *g)
 
     draw_center(97, "A/D MODE   SPC BOOST", C_CYAN, 1);
     draw_center(105, "WASD MOVE  ENT SHOT", C_WHITE, 1);
+}
+
+static void draw_boss_diff(const game_t *g)
+{
+    fb_clear(C_BG);
+    fb_frame(6, 6, SCREEN_W - 12, SCREEN_H - 12, C_BORDER_DARK);
+    fb_frame(8, 8, SCREEN_W - 16, SCREEN_H - 16, C_BORDER);
+
+    draw_center(13, "BOSS MODE", C_ORANGE, 1);
+    draw_center(22, "SELECT DIFFICULTY", C_WHITE, 1);
+
+    for (int i = 0; i < DIFF_COUNT; i++) {
+        int by = 32 + (i << 4) + (i << 1); 
+        int selected = ((int)g->diff == i);
+        uint8_t col = selected ? C_SNAKE_ALT : C_GOLD;
+        uint8_t bg  = selected ? C_PANEL : C_BG;
+        uint8_t sub = selected ? C_WHITE : C_DIM;
+
+        fb_rect(18, by, 124, 16, bg);
+        fb_frame(18, by, 124, 16, col);
+        if (selected) {
+            fb_text(23, by + 2, ">", C_SNAKE_ALT);
+            fb_text(133, by + 2, "<", C_SNAKE_ALT);
+        }
+        draw_center(by + 2, diff_name((difficulty_t)i), col, 1);
+        draw_center(by + 9, diff_desc((difficulty_t)i), sub, 1);
+    }
+
+    draw_center(89, "W/S SELECT   ENT START", C_CYAN, 1);
+    draw_center(98, "ESC : BACK", C_WHITE, 1);
 }
 
 static void draw_pause(void)
@@ -2030,7 +2120,19 @@ static void draw_gameover(const game_t *g)
     else
         draw_center_shadow(16, "GAME OVER", C_FOOD, 2);
 
-    draw_center(31, mode_name(g->mode), C_CYAN, 1);
+    if (g->mode == MODE_BOSS) {
+        const char *mstr = mode_name(g->mode);
+        const char *dstr = diff_name(g->diff);
+        int mw = fb_text_width(mstr, 1);
+        int dw = fb_text_width(dstr, 1);
+        int total_w = mw + 12 + dw;
+        int sx = (SCREEN_W - total_w) >> 1;
+        fb_text(sx, 31, mstr, C_CYAN);
+        fb_text(sx + mw + 4, 31, "-", C_DIM);
+        fb_text(sx + mw + 12, 31, dstr, C_SNAKE_ALT);
+    } else {
+        draw_center(31, mode_name(g->mode), C_CYAN, 1);
+    }
 
     fb_rect(22, 40, 116, 33, C_PANEL);
     fb_frame(22, 40, 116, 33, C_BORDER_DARK);
@@ -2054,7 +2156,6 @@ static void draw_gameover(const game_t *g)
     draw_center(97, "ESC : MAIN MENU", C_WHITE, 1);
 }
 
-/* ---- Penggambaran per frame ------------------------------------------------------------ */
 
 static void draw_full_game(const game_t *g)
 {
@@ -2159,6 +2260,8 @@ static void game_draw(game_t *g)
     if (g->state != last_drawn_state) {
         if (g->state == ST_MENU)
             draw_menu(g);
+        else if (g->state == ST_BOSS_DIFF)
+            draw_boss_diff(g);
         else if (g->state == ST_PLAY)
             draw_full_game(g);
         else if (g->state == ST_PAUSE)
@@ -2182,6 +2285,14 @@ static void game_draw(game_t *g)
     if (g->state == ST_MENU) {
         if (g->menu_dirty) {
             draw_menu(g);
+            g->menu_dirty = 0;
+        }
+        return;
+    }
+
+    if (g->state == ST_BOSS_DIFF) {
+        if (g->menu_dirty) {
+            draw_boss_diff(g);
             g->menu_dirty = 0;
         }
         return;
