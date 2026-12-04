@@ -32,11 +32,11 @@ Proyek Akhir **Sistem Tertanam** · Sarjana Terapan Teknik Elektronika · FV UNY
 
 | No | Nama | NIM | Kontribusi utama |
 | :-: | --- | --- | --- |
-| 1 | _isi_ | _isi_ | _isi_ |
-| 2 | _isi_ | _isi_ | _isi_ |
-| 3 | _isi_ | _isi_ | _isi_ |
-| 4 | _isi_ | _isi_ | _isi_ |
-| 5 | _isi (bila ada)_ | _isi_ | _isi_ |
+| 1 | Faiza Julia Rahma | 25090620002 | _isi_ |
+| 2 | Muhammad Syawalino A. | 25090620006 | _isi_ |
+| 3 | Danish Azhaki Nararya | 25090620012 | _isi_ |
+| 4 | Carolina Yessa Eka N. | 25090620013 | _isi_ |
+| 5 | Evra Ahnaf Yolan | 25090620014 | _isi_ |
 
 > Kontribusi setiap anggota dapat dilihat pada riwayat *commit* repositori ini.
 
