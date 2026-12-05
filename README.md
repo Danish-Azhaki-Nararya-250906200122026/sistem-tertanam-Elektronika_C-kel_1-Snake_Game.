@@ -25,7 +25,7 @@ Proyek Akhir **Sistem Tertanam** · Sarjana Terapan Teknik Elektronika · FV UNY
 | **Game** | Snake (Snake Arcade: Evolution, Overdrive) |
 | **Dosen pengampu** | Faris Yusuf Baktiar, M.Cs. |
 | **Platform** | Digilent Basys 3 (Artix-7 XC7A35T) · Vivado 2026.1 · RISC-V GCC (xPack) · SDL2 |
-| **🎥 Video demo (YouTube)** | _tempel link video di sini_ |
+| **🎥 Video demo (YouTube)** | https://youtu.be/TqnmZbVbMOU?si=QK_YOsAjrQ1kxq6W |
 | **Judul video** | `[Sistem Tertanam C] Kelompok 01 — Snake Game di RISC-V FPGA` |
 
 ### Anggota Kelompok
