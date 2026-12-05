@@ -212,12 +212,10 @@ make sim APP=demo FRAMES=3        # hasil: build/frame.png
 
 ## 5. Tugas Hardware RISC-V
 
-> **Wajib diisi sebelum pengumpulan.** Jobsheet mensyaratkan minimal satu tugas hardware dengan testbench yang lulus dan bekerja di board. Hapus opsi yang tidak dikerjakan.
-
 | Tugas | Dikerjakan? | File VHDL yang diubah | Testbench | Bukti |
 | --- | :-: | --- | --- | --- |
 | Ekstensi M (`mul`, `div`, `rem`) | ☐ | `rv_pkg.vhd`, `alu.vhd`, `rv32i_core.vhd` | `selftest` dengan `MARCH=rv32im` | Selisih siklus per frame |
-| Periferal suara PWM (Pmod, `0x2000_0020`+) | ☐ | `soc.vhd`, `top_basys3.vhd`, `basys3.xdc`, `hal*.{h,c}` | _isi_ | Video dengan suara |
+| Periferal suara PWM (Pmod, `0x2000_0020`+) | ✅ | `soc.vhd`, `top_basys3.vhd`, `basys3.xdc`, `hal*.{h,c}` | _isi_ | Video dengan suara |
 | Periferal timer 32 bit | ☐ | _isi_ | _isi_ | Tabel pengukuran `game_update` |
 | Framebuffer 1 bit/piksel | ☐ | `fb_mem.vhd`, `vga_fb.vhd`, `gfx.c` | _isi_ | Perbandingan pemakaian BRAM |
 | Instruksi kustom (`custom-0`) | ☐ | `rv32i_core.vhd` | _isi_ | Perbandingan jumlah instruksi |
