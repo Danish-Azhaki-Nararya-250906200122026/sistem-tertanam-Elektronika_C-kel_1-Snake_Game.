@@ -55,9 +55,6 @@ Proyek Akhir **Sistem Tertanam** · Sarjana Terapan Teknik Elektronika · FV UNY
 12. [Referensi](#12-referensi)
 
 ---
-
-## 1. Ringkasan
-
 ## 1. Ringkasan
 
 Proyek ini mengembangkan game **Snake Arcade: Evolution (Overdrive)**, sebuah game 2D yang berjalan pada **SoC RISC-V RV32I** yang diimplementasikan sendiri di FPGA **Digilent Basys 3** (Artix-7 XC7A35T). Proyek ini merupakan proyek akhir mata kuliah Sistem Tertanam, dengan tujuan memperlihatkan bagaimana sebuah sistem tertanam lengkap bekerja: prosesor menjalankan program dari memori, membaca masukan dari keyboard, menulis keluaran ke layar dan 7-segment, dan harus menyelesaikan seluruh logika game tepat waktu pada setiap frame.
