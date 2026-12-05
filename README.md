@@ -58,7 +58,15 @@ Proyek Akhir **Sistem Tertanam** · Sarjana Terapan Teknik Elektronika · FV UNY
 
 ## 1. Ringkasan
 
-Proyek ini mengembangkan game **Snake** yang berjalan pada **SoC RISC-V RV32I** yang diimplementasikan di FPGA Basys 3. Prosesor menjalankan program C dari memori internal, membaca keyboard PS/2 dan tombol board lewat *memory-mapped I/O*, menggambar ke framebuffer 160×120 (RGB332) yang ditampilkan ke monitor VGA 640×480 @ 60 Hz, dan menampilkan skor di 7-segment.
+## 1. Ringkasan
+
+Proyek ini mengembangkan game **Snake Arcade: Evolution (Overdrive)**, sebuah game 2D yang berjalan pada **SoC RISC-V RV32I** yang diimplementasikan sendiri di FPGA **Digilent Basys 3** (Artix-7 XC7A35T). Proyek ini merupakan proyek akhir mata kuliah Sistem Tertanam, dengan tujuan memperlihatkan bagaimana sebuah sistem tertanam lengkap bekerja: prosesor menjalankan program dari memori, membaca masukan dari keyboard, menulis keluaran ke layar dan 7-segment, dan harus menyelesaikan seluruh logika game tepat waktu pada setiap frame.
+
+Dari sisi perangkat keras, prosesor RV32I bertipe *multi-cycle* berjalan pada clock 25 MHz dan mengeksekusi program C yang disimpan di Block RAM 32 KB. Prosesor berkomunikasi dengan semua periferal hanya lewat instruksi `lw`, `sw`, dan `sb` ke alamat tertentu (*memory-mapped I/O*). Keyboard USB dibaca melalui chip PIC24 pada board yang meniru protokol PS/2, kemudian diterjemahkan menjadi status tombol yang dapat dibaca prosesor, termasuk dua tombol yang ditekan bersamaan. Gambar digambar ke framebuffer 160×120 piksel (RGB332) yang diperbesar empat kali oleh pengendali VGA menjadi 640×480 pada 60 Hz, sedangkan skor ditampilkan juga di 7-segment board.
+
+Dari sisi perangkat lunak, game ditulis dalam bahasa C tanpa pustaka standar (tanpa `printf` dan `malloc`) dan hanya memanfaatkan fungsi pada `sw/common/hal.h`. Karena itu, **program yang sama** dapat dijalankan di laptop lewat jendela SDL2 untuk uji cepat, lalu di-*cross-compile* dengan xPack RISC-V GCC untuk dijalankan di Basys 3. Struktur data bersifat statis, badan ular disimpan sebagai *ring buffer*, dan gerak disinkronkan 60 FPS dengan `wait_vsync()`. Karena RV32I tidak memiliki instruksi perkalian dan pembagian, perhitungan dibuat sehemat mungkin dengan operasi geser dan *masking*, sementara hanya bagian layar yang berubah yang digambar ulang agar tampilan tidak berkedip.
+
+Game menyediakan tiga mode yang dipilih dari menu. **Boss Mode** menantang pemain melawan boss berukuran 3×3 sel dengan enam pola serangan dan tiga tingkat kesulitan, memakai tembakan plasma dan tabrakan saat *boost*. **Challenge** menambahkan rintangan yang bertambah tiap level serta ranjau. **Wrap Arena** meniadakan dinding sehingga ular muncul di sisi seberang arena dengan kecepatan lebih tinggi. Di semua mode terdapat level kecepatan, energi dan boost, combo, serta item Fever, Trim, dan Mine. Antarmuka mencakup halaman muka, menu, layar jeda, dan layar *game over* dengan skor, rekor, dan combo maksimum, yang diatur oleh sebuah *state machine*.
 
 Kode game hanya memakai fungsi di `sw/common/hal.h`, sehingga **program yang sama** berjalan di laptop (jendela SDL2, untuk uji cepat) maupun di Basys 3.
 
