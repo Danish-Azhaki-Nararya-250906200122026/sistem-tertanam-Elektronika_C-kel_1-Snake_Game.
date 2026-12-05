@@ -81,15 +81,15 @@ Kode game hanya memakai fungsi di `sw/common/hal.h`, sehingga **program yang sam
 
 | Persyaratan | Status | Keterangan |
 | --- | :-: | --- |
-| Ular bergerak terus ke 4 arah (panah atau WASD) | ✅ | |
-| Makanan muncul di posisi acak (`rand16()`), tidak di atas ular | ✅ | |
-| Ular memanjang saat makan | ✅ | |
-| Mati saat menabrak dinding atau badan sendiri | ✅ | Dinding berlaku di Boss Mode dan Challenge; Wrap Arena tanpa dinding |
-| Dikendalikan keyboard, minimal 3 tombol berbeda | ✅ | W/A/S/D, panah, Enter, Space, P, Esc, F1 |
-| Gerak sinkron 60 FPS dengan `wait_vsync()` | ✅ | |
-| Skor tampil di VGA **dan** 7-segment | ✅ | |
-| Kondisi game over dan main ulang tanpa reset board | ✅ | |
-| Badan ular sebagai *ring buffer* koordinat | ✅ | Indeks sel, 1024 slot |
+| Ular bergerak terus ke 4 arah (panah atau WASD) | ✅ | Arah disimpan sebagai dx, dy. Input dibaca tiap frame lewat key_down(), arah baru dipakai pada langkah grid berikutnya, dan arah berlawanan 180° ditolak. |
+| Makanan muncul di posisi acak (`rand16()`), tidak di atas ular | ✅ | Posisi diambil dengan masking (& 63, & 31), diulang bila di luar arena atau sel tidak kosong. Tanpa % agar tidak memanggil rutinitas software yang lambat. |
+| Ular memanjang saat makan | ✅ | Saat makan, ekor ring buffer tidak dimajukan sehingga panjang bertambah satu ruas. |
+| Mati saat menabrak dinding atau badan sendiri | ✅ | Boss Mode dan Challenge: keluar batas = game over. Wrap Arena: koordinat dibungkus (tanpa dinding). Tabrakan badan sendiri berlaku di semua mode. |
+| Dikendalikan keyboard, minimal 3 tombol berbeda | ✅ | W/A/S/D, panah, Enter, Space, P, Esc, F1. btnU/D/L/R/C di board sebagai cadangan. |
+| Gerak sinkron 60 FPS dengan `wait_vsync()` | ✅ | Loop utama wait_vsync() → input → update → draw. Ular maju satu sel tiap beberapa frame (interval mengecil seiring level). Posisi piksel diinterpolasi agar gerak halus. |
+| Skor tampil di VGA **dan** 7-segment | ✅ | VGA: HUD di baris atas. 7-segment: score_show(). Tekan F1 untuk beralih ke Keyboard Input Monitor. |
+| Kondisi game over dan main ulang tanpa reset board | ✅ | State machine kembali ke permainan lewat Enter/Space, atau ke menu lewat Esc. Rekor tersimpan di RAM selama board menyala. |
+| Badan ular sebagai *ring buffer* koordinat | ✅ | 1024 slot menyimpan indeks sel. Kepala ditambah di head, ekor maju di tail. Tidak ada penggeseran array. |
 
 ### Fitur bonus
 
@@ -102,9 +102,9 @@ Kode game hanya memakai fungsi di `sw/common/hal.h`, sehingga **program yang sam
 
 ### Pengembangan antarmuka (Jobsheet G.4)
 
-- **Halaman muka**: judul, nama kelompok, skor tertinggi, petunjuk tombol.
-- **Menu** pemilihan mode dan tingkat kesulitan.
-- **Layar jeda** (`P`) dan **layar game over / you win** dengan pilihan main lagi.
+- **Halaman muka**: Judul "OVERDRIVE Snake Evolution", nama kelompok, skor tertinggi, petunjuk tombol. Terlihat jalan di Basys 3 pada foto menu.
+- **Menu** A/D ganti mode, W/S pilih kesulitan (Boss Mode), Enter konfirmasi.
+- **Layar jeda** Tombol P; Enter melanjutkan, Esc ke menu.
 - *State machine*: `MENU → (PILIH KESULITAN) → MAIN ⇄ JEDA → GAME OVER → MENU`.
 - Teks sans-serif (TrueType di PC, font raster 8 px tertanam di FPGA), HUD, efek visual, dan **Keyboard Input Monitor** di 7-segment.
 
