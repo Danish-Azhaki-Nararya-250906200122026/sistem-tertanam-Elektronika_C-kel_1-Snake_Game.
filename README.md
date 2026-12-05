@@ -68,7 +68,6 @@ Dari sisi perangkat lunak, game ditulis dalam bahasa C tanpa pustaka standar (ta
 
 Game menyediakan tiga mode yang dipilih dari menu. **Boss Mode** menantang pemain melawan boss berukuran 3×3 sel dengan enam pola serangan dan tiga tingkat kesulitan, memakai tembakan plasma dan tabrakan saat *boost*. **Challenge** menambahkan rintangan yang bertambah tiap level serta ranjau. **Wrap Arena** meniadakan dinding sehingga ular muncul di sisi seberang arena dengan kecepatan lebih tinggi. Di semua mode terdapat level kecepatan, energi dan boost, combo, serta item Fever, Trim, dan Mine. Antarmuka mencakup halaman muka, menu, layar jeda, dan layar *game over* dengan skor, rekor, dan combo maksimum, yang diatur oleh sebuah *state machine*.
 
-Kode game hanya memakai fungsi di `sw/common/hal.h`, sehingga **program yang sama** berjalan di laptop (jendela SDL2, untuk uji cepat) maupun di Basys 3.
 
 | Main Menu | Pilih kesulitan Boss Mode |
 | :-: | :-: |
