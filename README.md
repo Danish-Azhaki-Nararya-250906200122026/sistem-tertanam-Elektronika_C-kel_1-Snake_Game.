@@ -361,7 +361,7 @@ Sesuai ketentuan jobsheet, seluruh sumber kode, aset, dan alat bantu disebutkan 
 | Pustaka SDL2 dan SDL2_ttf (versi PC) | Open source, [libsdl.org](https://www.libsdl.org/) |
 | Font TrueType (Segoe UI, fallback Arial/Tahoma) | Font sistem Windows, tidak disertakan di repositori |
 | Font raster `sw/common/font_sans.h` | Aset glyph sans-serif terkompresi (2-bit coverage, lebar maks. 11 px, tinggi 8 px) untuk framebuffer 160×120 |
-| Alat bantu AI | Digunakan untuk membantu penyusunan kerangka kode game, optimasi aritmetika bebas perkalian, serta penyusunan dokumentasi README dan laporan; seluruh hasil diverifikasi melalui kompilasi `riscv-none-elf-gcc`, simulasi, dan pengujian langsung pada FPGA Basys 3 |
+| Alat bantu AI | Digunakan sebagai referensi penyusunan struktur kode, konsultasi debugging saat kompilasi riscv-none-elf-gcc, serta perbaikan tata bahasa pada dokumentasi README dan laporan; seluruh logika program dan implementasi akhir dikerjakan serta diuji langsung pada FPGA Basys 3. |
 | Kode/aset dari internet lainnya | Tidak ada |
 
 ## 12. Referensi
