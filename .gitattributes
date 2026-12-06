@@ -1,0 +1,10 @@
+# Samakan akhir baris agar git diff tidak penuh noise CRLF/LF
+* text=auto
+*.vhd text eol=lf
+*.c   text eol=lf
+*.h   text eol=lf
+*.py  text eol=lf
+*.tcl text eol=lf
+Makefile text eol=lf
+*.bit binary
+*.png binary

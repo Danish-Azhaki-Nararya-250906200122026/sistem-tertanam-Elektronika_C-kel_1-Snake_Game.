@@ -83,6 +83,7 @@ $(PROG_VHD): $(RV_ELF)
 HW_SRC := hw/core/rv_pkg.vhd $(PROG_VHD) hw/core/alu.vhd hw/core/regfile.vhd \
           hw/core/rv32i_core.vhd hw/mem/main_mem.vhd hw/mem/fb_mem.vhd \
           hw/periph/vga_fb.vhd hw/periph/ps2_rx.vhd hw/periph/key_state.vhd \
+          hw/periph/cycle_timer.vhd \
           hw/top/soc.vhd hw/sim/tb_soc.vhd
 FRAMES ?= 3
 
@@ -92,6 +93,13 @@ sim: $(PROG_VHD) | $(BUILD)
 	cd $(BUILD) && $(GHDL) -e --std=93c tb_soc
 	cd $(BUILD) && $(GHDL) -r --std=93c tb_soc --ieee-asserts=disable -gCAPTURE_FRAME=$(FRAMES)
 	$(PYTHON) tools/ppm2png.py $(BUILD)/frame.ppm $(BUILD)/frame.png 4
+
+# Testbench self-checking periferal timer (cukup tulis TESTBENCH LULUS)
+.PHONY: simtimer
+simtimer: | $(BUILD)
+	cd $(BUILD) && $(GHDL) -a --std=93c ../hw/periph/cycle_timer.vhd ../hw/sim/tb_cycle_timer.vhd
+	cd $(BUILD) && $(GHDL) -e --std=93c tb_cycle_timer
+	cd $(BUILD) && $(GHDL) -r --std=93c tb_cycle_timer
 
 # ---------------------------------------------------------------------------
 $(BUILD):

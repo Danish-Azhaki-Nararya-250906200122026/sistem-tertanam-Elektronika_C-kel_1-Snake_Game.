@@ -565,6 +565,15 @@ void wait_vsync(void)
 }
 
 uint32_t frame_count(void) { return frames; }
+
+/* Timer di PC: perkiraan siklus pada 25 MHz dari jam resolusi tinggi (bukan CPU RISC-V). */
+static uint64_t cycle_t0;
+uint32_t cycle_count(void)
+{
+    double s = (double)(SDL_GetPerformanceCounter() - cycle_t0) / (double)SDL_GetPerformanceFrequency();
+    return (uint32_t)(uint64_t)(s * 25000000.0);
+}
+void cycle_reset(void) { cycle_t0 = SDL_GetPerformanceCounter(); }
 uint16_t rand16(void)      { return (uint16_t)(rand() & 0xFFFF); }
 uint32_t key_last_event(void) { return last_evt; }
 uint16_t sw_read(void)     { return 0; }

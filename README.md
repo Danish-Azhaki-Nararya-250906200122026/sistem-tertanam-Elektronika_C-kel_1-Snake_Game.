@@ -21,27 +21,31 @@ Proyek Akhir **Sistem Tertanam** · Sarjana Terapan Teknik Elektronika · FV UNY
 | | |
 | --- | --- |
 | **Mata kuliah** | Sistem Tertanam |
-| **Kelas / Kelompok** | Kelas C · **Kelompok 01** |
-| **Game** | Snake (Snake Arcade: Evolution, Overdrive) |
+| **Kelas / Kelompok** | Kelas C1 · **Kelompok 01** |
+| **Game** | Snake (`Snake Arcade: Evolution — Overdrive`) |
 | **Dosen pengampu** | Faris Yusuf Baktiar, M.Cs. |
 | **Platform** | Digilent Basys 3 (Artix-7 XC7A35T) · Vivado 2026.1 · RISC-V GCC (xPack) · SDL2 |
-| **🎥 Video demo (YouTube)** | https://youtu.be/TqnmZbVbMOU?si=QK_YOsAjrQ1kxq6W |
+| **Repositori GitHub** | https://github.com/Danish-Azhaki-Nararya-250906200122026/sistem-tertanam-Elektronika_C-kel_1-Snake_Game..git |
+| **🎥 Video demo (YouTube)** | https://youtu.be/TqnmZbVbMOU |
 | **Judul video** | `[Sistem Tertanam C] Kelompok 01 — Snake Game di RISC-V FPGA` |
 
 ### Anggota Kelompok
 
-| No | Nama | NIM | Kontribusi utama |
+| No | Nama | NIM | Kontribusi Utama |
 | :-: | --- | --- | --- |
-| 1 | Faiza Julia Rahma | 25090620002 | Pencarian ide, Dokumentasi, Upload Video Youtube, Melengkapi Readme, Pengujian dengan basys 3 pada pembuatan game awal dan akhir, Penyusunan Laporan AKhir |
-| 2 | Muhammad Syawalino A. | 25090620006 | Pencarian ide, pembuatan game Snake dari awal (sw/game/game.c: mode, logika gerak, tabrakan, antarmuka) |
-| 3 | Danish Azhaki Nararya | 25090620012 | Pencarian ide, finalisasi game (perbaikan, penyempurnaan, build akhir), pengelolaan repositori GitHub |
-| 4 | Carolina Yessa Eka N. | 25090620013 | Pencarian ide, Dokumentasi, Melengkapi Readme, Pengujian dengan basys 3 pada pembuatan game akhir, Penyusunan Laporan AKhir |
-| 5 | Evra Ahnaf Yolan | 25090620014 | Pencarian ide, Dokumentasi, Melengkapi Readme, Pengujian dengan basys 3 pada pembuatan game awal dan akhir, Penyusunan Laporan AKhir |
+| 1 | Faiza Julia Rahma | 25090620002 | Pencarian ide, dokumentasi, unggah video YouTube, melengkapi README, pengujian Basys 3 (awal & akhir), penyusunan laporan akhir |
+| 2 | M. Syawalino Anandra | 25090620006 | Pencarian ide, perancangan & penulisan awal game Snake (`sw/game/game.c`: mode, logika gerak, tabrakan, antarmuka) |
+| 3 | Danish Azhaki Nararya | 25090620012 | Pencarian ide, finalisasi & optimasi game, integrasi tugas hardware `cycle_timer`, build akhir bitstream, pengelolaan repositori GitHub |
+| 4 | Carolina Yessa Eka N. | 25090620013 | Pencarian ide, dokumentasi, melengkapi README, pengujian Basys 3 (tahap akhir), penyusunan laporan akhir |
+| 5 | Evra Ahnaf Yolan | 25090620014 | Pencarian ide, dokumentasi, melengkapi README, pengujian Basys 3 (awal & akhir), penyusunan laporan akhir |
 
+> Kontribusi setiap anggota juga tercatat pada riwayat *commit* repositori GitHub ini.
+
+---
 
 ## Daftar Isi
 
-1. [Ringkasan](#1-ringkasan)
+1. [Ringkasan & Tangkapan Layar](#1-ringkasan--tangkapan-layar)
 2. [Fitur yang Selesai](#2-fitur-yang-selesai)
 3. [Kontrol Keyboard dan Board](#3-kontrol-keyboard-dan-board)
 4. [Cara Build dan Menjalankan](#4-cara-build-dan-menjalankan)
@@ -55,88 +59,87 @@ Proyek Akhir **Sistem Tertanam** · Sarjana Terapan Teknik Elektronika · FV UNY
 12. [Referensi](#12-referensi)
 
 ---
-## 1. Ringkasan
 
-Proyek ini mengembangkan game **Snake Arcade: Evolution (Overdrive)**, sebuah game 2D yang berjalan pada **SoC RISC-V RV32I** yang diimplementasikan sendiri di FPGA **Digilent Basys 3** (Artix-7 XC7A35T). Proyek ini merupakan proyek akhir mata kuliah Sistem Tertanam, dengan tujuan memperlihatkan bagaimana sebuah sistem tertanam lengkap bekerja: prosesor menjalankan program dari memori, membaca masukan dari keyboard, menulis keluaran ke layar dan 7-segment, dan harus menyelesaikan seluruh logika game tepat waktu pada setiap frame.
+## 1. Ringkasan & Tangkapan Layar
 
-Dari sisi perangkat keras, prosesor RV32I bertipe *multi-cycle* berjalan pada clock 25 MHz dan mengeksekusi program C yang disimpan di Block RAM 32 KB. Prosesor berkomunikasi dengan semua periferal hanya lewat instruksi `lw`, `sw`, dan `sb` ke alamat tertentu (*memory-mapped I/O*). Keyboard USB dibaca melalui chip PIC24 pada board yang meniru protokol PS/2, kemudian diterjemahkan menjadi status tombol yang dapat dibaca prosesor, termasuk dua tombol yang ditekan bersamaan. Gambar digambar ke framebuffer 160×120 piksel (RGB332) yang diperbesar empat kali oleh pengendali VGA menjadi 640×480 pada 60 Hz, sedangkan skor ditampilkan juga di 7-segment board.
+Proyek ini mengembangkan game **Snake** yang berjalan pada **SoC RISC-V RV32I** yang diimplementasikan di FPGA Basys 3. Prosesor menjalankan program C dari memori internal (32 KB Block RAM), membaca keyboard PS/2 dan tombol board lewat *memory-mapped I/O*, menggambar ke framebuffer 160×120 (RGB332) yang ditampilkan ke monitor VGA 640×480 @ 60 Hz, dan menampilkan skor pada *7-segment*.
 
-Dari sisi perangkat lunak, game ditulis dalam bahasa C tanpa pustaka standar (tanpa `printf` dan `malloc`) dan hanya memanfaatkan fungsi pada `sw/common/hal.h`. Karena itu, **program yang sama** dapat dijalankan di laptop lewat jendela SDL2 untuk uji cepat, lalu di-*cross-compile* dengan xPack RISC-V GCC untuk dijalankan di Basys 3. Struktur data bersifat statis, badan ular disimpan sebagai *ring buffer*, dan gerak disinkronkan 60 FPS dengan `wait_vsync()`. Karena RV32I tidak memiliki instruksi perkalian dan pembagian, perhitungan dibuat sehemat mungkin dengan operasi geser dan *masking*, sementara hanya bagian layar yang berubah yang digambar ulang agar tampilan tidak berkedip.
+Kode game hanya memakai fungsi di `sw/common/hal.h`, sehingga **program yang sama** berjalan di laptop (jendela SDL2, untuk uji cepat) maupun di Basys 3.
 
-Game menyediakan tiga mode yang dipilih dari menu. **Boss Mode** menantang pemain melawan boss berukuran 3×3 sel dengan enam pola serangan dan tiga tingkat kesulitan, memakai tembakan plasma dan tabrakan saat *boost*. **Challenge** menambahkan rintangan yang bertambah tiap level serta ranjau. **Wrap Arena** meniadakan dinding sehingga ular muncul di sisi seberang arena dengan kecepatan lebih tinggi. Di semua mode terdapat level kecepatan, energi dan boost, combo, serta item Fever, Trim, dan Mine. Antarmuka mencakup halaman muka, menu, layar jeda, dan layar *game over* dengan skor, rekor, dan combo maksimum, yang diatur oleh sebuah *state machine*.
+### Tangkapan Layar Antarmuka & Gameplay (`docs/screenshots/`)
 
-
-| Main Menu | Pilih kesulitan Boss Mode |
+| Halaman Muka / Main Menu | Pilih Kesulitan Boss Mode |
 | :-: | :-: |
-| ![Main Menu](docs/screenshots/01-menu.png) | ![Pilih kesulitan](docs/screenshots/02-pilih-kesulitan.png) |
-| **Boss Mode** (boss menembak, HUD energi dan HP) | **Challenge Mode** (rintangan, skor, combo ×3) |
+| ![Main Menu](docs/screenshots/01-menu.png) | ![Pilih Kesulitan Boss Mode](docs/screenshots/02-pilih-kesulitan.png) |
+| **Boss Mode** (Boss 3×3 menembak, HUD energi & HP) | **Challenge Mode** (Rintangan dinamis, skor, combo ×3) |
 | ![Boss Mode](docs/screenshots/03-boss-mode.png) | ![Challenge Mode](docs/screenshots/04-challenge-mode.png) |
 
-<p align="center"><img src="docs/screenshots/05-game-over.png" width="48%" alt="Game Over"><br><sub><b>Game Over</b> dengan skor, rekor, dan combo maksimum</sub></p>
+<p align="center">
+  <img src="docs/screenshots/05-game-over.png" width="52%" alt="Game Over"><br>
+  <sub><b>Game Over</b> — menampilkan skor akhir, skor tertinggi (rekor), dan combo maksimum dengan opsi main lagi</sub>
+</p>
 
-<sub>Tangkapan layar adalah isi framebuffer 160×120 dari `sw/game/game.c` (font raster yang sama dengan versi FPGA), diperbesar 4× menjadi 640×480 seperti keluaran VGA. Bukan foto board; foto board dan monitor VGA dilampirkan di laporan.</sub>
+> **Catatan:** Tangkapan layar di atas adalah hasil render framebuffer 160×120 dari `sw/game/game.c` (menggunakan font raster yang sama dengan versi FPGA), diperbesar 4× menjadi 640×480 seperti keluaran VGA monitor. Foto fisik board Basys 3 dan monitor VGA dilampirkan pada Laporan Akhir dan Video Demo YouTube.
 
 ## 2. Fitur yang Selesai
 
-### Fitur wajib Snake (Jobsheet G.2 dan syarat umum G)
+### Fitur Wajib Snake (Jobsheet G.2 dan Syarat Umum G)
 
 | Persyaratan | Status | Keterangan |
 | --- | :-: | --- |
-| Ular bergerak terus ke 4 arah (panah atau WASD) | ✅ | Arah disimpan sebagai dx, dy. Input dibaca tiap frame lewat key_down(), arah baru dipakai pada langkah grid berikutnya, dan arah berlawanan 180° ditolak. |
-| Makanan muncul di posisi acak (`rand16()`), tidak di atas ular | ✅ | Posisi diambil dengan masking (& 63, & 31), diulang bila di luar arena atau sel tidak kosong. Tanpa % agar tidak memanggil rutinitas software yang lambat. |
-| Ular memanjang saat makan | ✅ | Saat makan, ekor ring buffer tidak dimajukan sehingga panjang bertambah satu ruas. |
-| Mati saat menabrak dinding atau badan sendiri | ✅ | Boss Mode dan Challenge: keluar batas = game over. Wrap Arena: koordinat dibungkus (tanpa dinding). Tabrakan badan sendiri berlaku di semua mode. |
-| Dikendalikan keyboard, minimal 3 tombol berbeda | ✅ | W/A/S/D, panah, Enter, Space, P, Esc, F1. btnU/D/L/R/C di board sebagai cadangan. |
-| Gerak sinkron 60 FPS dengan `wait_vsync()` | ✅ | Loop utama wait_vsync() → input → update → draw. Ular maju satu sel tiap beberapa frame (interval mengecil seiring level). Posisi piksel diinterpolasi agar gerak halus. |
-| Skor tampil di VGA **dan** 7-segment | ✅ | VGA: HUD di baris atas. 7-segment: score_show(). Tekan F1 untuk beralih ke Keyboard Input Monitor. |
-| Kondisi game over dan main ulang tanpa reset board | ✅ | State machine kembali ke permainan lewat Enter/Space, atau ke menu lewat Esc. Rekor tersimpan di RAM selama board menyala. |
-| Badan ular sebagai *ring buffer* koordinat | ✅ | 1024 slot menyimpan indeks sel. Kepala ditambah di head, ekor maju di tail. Tidak ada penggeseran array. |
+| Ular bergerak terus ke 4 arah (panah atau WASD) | ✅ | Input 4 arah dengan penolakan balik arah 180° |
+| Makanan muncul di posisi acak (`rand16()`), tidak di atas ular | ✅ | Masking bit + cek grid hunian hingga 64 percobaan + fallback penyisiran |
+| Ular memanjang saat makan | ✅ | Panjang bertambah tiap makanan dan item Fever |
+| Mati saat menabrak dinding atau badan sendiri | ✅ | Dinding aktif di Boss Mode & Challenge; Wrap Arena tanpa dinding |
+| Dikendalikan keyboard, minimal 3 tombol berbeda | ✅ | W/A/S/D, panah, Enter, Space, P, Esc, F1 (+ cadangan `btnU/D/L/R/C`) |
+| Gerak sinkron 60 FPS dengan `wait_vsync()` | ✅ | Loop utama tersinkronisasi vblank 60 Hz |
+| Skor tampil di VGA **dan** 7-segment | ✅ | Skor real-time di HUD VGA dan 4 digit 7-segment |
+| Kondisi game over dan main ulang tanpa reset board | ✅ | Layar Game Over / You Win dengan tombol `Space`/`Enter` untuk main ulang |
+| Badan ular sebagai *ring buffer* koordinat | ✅ | Ring buffer statis 1024 slot indeks sel (tanpa `malloc`) |
 
-### Fitur bonus
+### Fitur Bonus
 
 - **Level kecepatan** naik seiring skor (setiap 12 poin, hingga level 9).
-- **Rintangan** di arena (mode Challenge: 8 blok awal, bertambah tiap level, maks. 16) dan **ranjau**.
-- **Mode tanpa dinding** (Wrap Arena: tembus ke sisi seberang).
-- **Skor tertinggi** selama board menyala (disimpan di RAM).
-- **Boss Mode**: melawan boss 3×3 sel dengan 6 pola serangan, 3 tingkat kesulitan (Normal HP 8, Hard HP 12, Extreme HP 10 dengan perisai), menembak plasma, dan bonus skor saat menang.
+- **Rintangan** di arena (mode Challenge: 8 blok awal, bertambah tiap level hingga maks. 16) dan **ranjau (Mine)**.
+- **Mode tanpa dinding** (*Wrap Arena*: tembus ke sisi seberang dengan kecepatan dasar lebih tinggi).
+- **Skor tertinggi (*High Score*)** selama board menyala (disimpan di RAM statis).
+- **Boss Mode**: melawan boss 3×3 sel dengan 6 pola serangan, 3 tingkat kesulitan (*Normal* HP 8, *Hard* HP 12, *Extreme* HP 10 dengan perisai), menembak plasma (`Enter`), dan bonus skor saat menang.
 - **Energi dan Boost**, **combo** hingga ×4, serta item taktis **Fever**, **Trim**, dan **Mine**.
 
-### Pengembangan antarmuka (Jobsheet G.4)
+### Pengembangan Antarmuka (Jobsheet G.4)
 
-- **Halaman muka**: Judul "OVERDRIVE Snake Evolution", nama kelompok, skor tertinggi, petunjuk tombol. Terlihat jalan di Basys 3 pada foto menu.
-- **Menu** A/D ganti mode, W/S pilih kesulitan (Boss Mode), Enter konfirmasi.
-- **Layar jeda** Tombol P; Enter melanjutkan, Esc ke menu.
-- *State machine*: `MENU → (PILIH KESULITAN) → MAIN ⇄ JEDA → GAME OVER → MENU`.
-- Teks sans-serif (TrueType di PC, font raster 8 px tertanam di FPGA), HUD, efek visual, dan **Keyboard Input Monitor** di 7-segment.
+- **Halaman muka**: judul *OVERDRIVE Snake Evolution*, nama kelompok, skor tertinggi, petunjuk tombol.
+- **Menu** pemilihan mode (`Boss Mode`, `Challenge`, `Wrap Arena`) dan tingkat kesulitan (`Normal`, `Hard`, `Extreme`).
+- **Layar jeda** (`P`) dan **layar game over / you win** dengan skor akhir, rekor, combo maks, dan pilihan main lagi.
+- *State machine*: `MENU → (PILIH KESULITAN) → MAIN ⇄ JEDA → GAME OVER / YOU WIN → MENU`.
+- Font sans-serif (TrueType di PC, font raster 8 px tertanam di FPGA), HUD informatif, interpolasi gerak halus antar-sel, dan **Keyboard Input Monitor** di 7-segment (`F1`).
 
-### Mekanik singkat
+### Mekanik Singkat
 
 | Elemen | Aturan |
 | --- | --- |
-| Energi | Maks. 15; bertambah saat makan. Tahan `Space` untuk *boost* selama energi ada. |
-| Combo | Makan beruntun dalam 240 frame (4 detik) menaikkan pengali hingga ×4; boost menggandakan poin. |
-| Fever (kotak cyan) | Ular memanjang, +5 poin (+10 saat boost), energi penuh; di Boss Mode melukai boss. |
+| Energi | Maks. 15; bertambah saat makan. Tahan `Space` untuk *boost* selama energi tersedia. |
+| Combo | Makan beruntun dalam 240 frame (4 detik) menaikkan pengali hingga ×4; *boost* menggandakan poin. |
+| Fever (kotak cyan) | Ular memanjang, +5 poin (+10 saat *boost*), energi penuh; di Boss Mode melukai boss. |
 | Trim (plus magenta) | Memendekkan ular hingga 3 segmen (minimum panjang awal), +3 poin. |
-| Mine (titik merah) | **Game over** bila disentuh tanpa boost; saat boost: +4 poin dan +2 energi. |
+| Mine (titik merah) | **Game over** bila disentuh tanpa *boost*; saat *boost*: +4 poin dan +2 energi. |
 | Item | Muncul acak setelah makan, hilang setelah 320 frame. |
-| Boss | Fase AI `Patrol → Telegraph → Dive → Stun → Retreat`. Makan saat boost melukai boss atau memecahkan perisainya. |
-
-Grid permainan **40 × 30 sel** (sel 4×4 piksel), baris atas untuk HUD. Semua struktur data statis (tanpa `malloc` dan `printf`). Hanya sel yang berubah yang digambar ulang sehingga layar tidak berkedip.
+| Boss | Fase AI `Patrol → Telegraph → Dive → Stun → Retreat`. Plasma atau tabrakan saat *boost* melukai boss / memecahkan perisainya. |
 
 ## 3. Kontrol Keyboard dan Board
 
 ### Keyboard
 
-| Tombol | Menu | Saat bermain | Jeda / Game over |
+| Tombol | Menu | Saat Bermain | Jeda / Game Over |
 | --- | --- | --- | --- |
 | `W A S D` / panah | `A`/`D` ganti mode; `W`/`S` pilih kesulitan | Gerak ular | — |
 | `Enter` | Mulai / konfirmasi | Tembak plasma | Lanjut (jeda) / main lagi (game over) |
 | `Space` | Mulai / konfirmasi | **Boost** (tahan) | Main lagi (game over) |
 | `P` | — | Jeda | Lanjut |
 | `Esc` | Kembali | Ke menu | Ke menu |
-| `F1` | Alihkan 7-segment: skor ⇄ Keyboard Input Monitor | sama | sama |
-| `F11` / `Alt+Enter` | *(PC saja)* layar penuh | sama | sama |
-| `F12` | *(PC saja)* simpan `screenshot.ppm` | sama | sama |
+| `F1` | Alihkan 7-segment: skor ⇄ Keyboard Input Monitor | Alihkan 7-segment: skor ⇄ Keyboard Input Monitor | Alihkan 7-segment: skor ⇄ Keyboard Input Monitor |
+| `F11` / `Alt+Enter` | *(PC saja)* layar penuh | *(PC saja)* layar penuh | *(PC saja)* layar penuh |
+| `F12` | *(PC saja)* simpan `screenshot.ppm` | *(PC saja)* simpan `screenshot.ppm` | *(PC saja)* simpan `screenshot.ppm` |
 
 ### Board Basys 3
 
@@ -161,7 +164,7 @@ Grid permainan **40 × 30 sel** (sel 4×4 piksel), baris atas untuk HUD. Semua s
 | RISC-V GCC (xPack) | `riscv-none-elf-gcc` di `PATH` (Ubuntu apt: tambahkan `CROSS=riscv64-unknown-elf-`) |
 | Vivado 2026.1 | Sintesis dan bitstream |
 | Basys 3, monitor VGA, keyboard USB | Perangkat uji |
-| GHDL + GTKWave | Opsional, untuk `make sim` |
+| GHDL + GTKWave | Opsional, untuk `make sim` dan `make simtimer` |
 
 ### Clone
 
@@ -170,12 +173,13 @@ git clone https://github.com/Danish-Azhaki-Nararya-250906200122026/sistem-tertan
 cd sistem-tertanam-Elektronika_C-kel_1-Snake_Game.
 ```
 
-### a. Jalankan di laptop (uji cepat)
+### a. Jalankan di Laptop (Uji Cepat)
 
 ```bash
-make pc APP=game        # game Snake
-make pc                 # demo bawaan
-make pc APP=selftest    # uji instruksi prosesor
+make pc APP=game                    # game Snake
+make pc                             # demo bawaan
+make pc APP=selftest                # uji instruksi prosesor
+make pc APP=timer_test              # uji periferal timer
 HAL_FULLSCREEN=1 make pc APP=game   # langsung layar penuh
 ```
 
@@ -188,9 +192,9 @@ make rv APP=game        # compile RISC-V -> hw/mem/program_init.vhd dan build/ga
 Lalu di **Vivado 2026.1 → Tcl Console** (gunakan garis miring `/`):
 
 ```tcl
-cd C:/lokasi/proyek
-source hw/vivado/create_project.tcl       ;# sekali saja
-source hw/vivado/build_bitstream.tcl      ;# bitstream + laporan ke release/
+cd C:/proyek/rv32-game-kit
+source hw/vivado/create_project.tcl       ;# buat/perbarui proyek (menyertakan cycle_timer.vhd)
+source hw/vivado/build_bitstream.tcl      ;# sintesis, implementasi, bitstream & laporan ke release/
 ```
 
 1. *Open Hardware Manager → Auto Connect → Program Device* → pilih `release/rv32_game.bit`.
@@ -198,10 +202,11 @@ source hw/vivado/build_bitstream.tcl      ;# bitstream + laporan ke release/
 
 Setiap kali kode C berubah, ulangi `make rv APP=game` dan sintesis ulang bitstream, karena program disimpan sebagai isi awal Block RAM.
 
-### c. Simulasi (opsional)
+### c. Simulasi (GHDL / Vivado)
 
 ```bash
-make sim APP=demo FRAMES=3        # hasil: build/frame.png
+make sim APP=demo FRAMES=3        # simulasi SoC -> build/frame.png
+make simtimer                     # simulasi self-checking periferal cycle_timer
 ```
 
 | Target | Fungsi |
@@ -209,19 +214,23 @@ make sim APP=demo FRAMES=3        # hasil: build/frame.png
 | `make pc [APP=…]` | Build dan jalankan di laptop (x86 + SDL2) |
 | `make rv [APP=…]` | Compile RISC-V, tulis `hw/mem/program_init.vhd` |
 | `make sim [APP=…] [FRAMES=n]` | Simulasi SoC dengan GHDL |
+| `make simtimer` | Simulasi testbench `tb_cycle_timer.vhd` dengan GHDL |
 | `make clean` | Hapus `build/` |
 
 ## 5. Tugas Hardware RISC-V
 
-| Tugas | Dikerjakan? | File VHDL yang diubah | Testbench | Bukti |
-| --- | :-: | --- | --- | --- |
-| Ekstensi M (`mul`, `div`, `rem`) | ☐ | `rv_pkg.vhd`, `alu.vhd`, `rv32i_core.vhd` | `selftest` dengan `MARCH=rv32im` | Selisih siklus per frame |
-| Periferal suara PWM (Pmod, `0x2000_0020`+) | ☐ | `soc.vhd`, `top_basys3.vhd`, `basys3.xdc`, `hal*.{h,c}` | _isi_ | Video dengan suara |
-| Periferal timer 32 bit | ✅ | _isi_ | _isi_ | Tabel pengukuran `game_update` |
-| Framebuffer 1 bit/piksel | ☐ | `fb_mem.vhd`, `vga_fb.vhd`, `gfx.c` | _isi_ | Perbandingan pemakaian BRAM |
-| Instruksi kustom (`custom-0`) | ☐ | `rv32i_core.vhd` | _isi_ | Perbandingan jumlah instruksi |
+Tugas hardware yang dipilih: **Periferal Timer 32-bit (`cycle_timer`)** untuk mengukur jumlah siklus clock 25 MHz (resolusi 40 ns per hitungan) secara akurat pada perangkat keras.
 
-**Deskripsi rancangan, potongan VHDL, dan hasil testbench:** _tuliskan di sini atau tautkan ke berkas dokumentasi_.
+| Tugas | Status | File yang Ditambahkan / Diubah | Testbench | Bukti |
+| --- | :-: | --- | --- | --- |
+| **Periferal timer 32-bit** | ✅ | `hw/periph/cycle_timer.vhd`, `hw/sim/tb_cycle_timer.vhd`, `hw/top/soc.vhd`, `hw/vivado/create_project.tcl`, `sw/common/hal.h`, `sw/hal_rv.c`, `sw/hal_pc.c`, `sw/timer_test/timer_test.c`, `Makefile` | `tb_cycle_timer.vhd` (5 skenario uji *self-checking*) | Program `timer_test` & pengukuran siklus `game_update` / `game_draw` |
+
+### Rancangan & Integrasi MMIO
+- **Entitas (`hw/periph/cycle_timer.vhd`)**: pencacah sinkron *unsigned* 32-bit (`cnt`) yang bertambah 1 setiap *rising edge* clock 25 MHz (periode 40 ns, meluap setelah $2^{32}$ siklus ≈ 171,8 detik).
+- **Alamat MMIO (`0x2000_0020`)** pada `hw/top/soc.vhd` (dekoder `d_addr(7 downto 2) = "001000"`):
+  - **Baca (`lw` -> `cycle_count()`)**: mengembalikan nilai `timer_cnt(31 downto 0)` dengan latensi 1 siklus.
+  - **Tulis (`sw` -> `cycle_reset()`)**: menghasilkan pulsa `timer_clr = '1'` selama 1 siklus untuk mereset pencacah ke `0`.
+- **Verifikasi Testbench (`hw/sim/tb_cycle_timer.vhd`)**: menguji 5 skenario (reset awal = 0, inkremen tepat 1 per siklus hingga 100 & 101, pulsa `clear` mengosongkan pencacah lalu lanjut menghitung, `rst` menimpa hitungan aktif, dan `clear` di tengah hitungan).
 
 ## 6. Arsitektur SoC dan Peta Memori
 
@@ -238,7 +247,7 @@ flowchart LR
         CORE --- BUS
         BUS --- MEM
         BUS --- FB
-        BUS --- PER["BTN · SW · LED · SEG7<br/>FRAME · RAND · KEYEVT · KEYS"]
+        BUS --- PER["BTN · SW · LED · SEG7 · CYCLE<br/>FRAME · RAND · KEYEVT · KEYS"]
     end
     FB --> VGA["vga_fb"] --> MON(("Monitor VGA"))
     KBD(("Keyboard USB→PS/2")) --> PS2["ps2_rx"] --> KS["key_state"] --> BUS
@@ -260,6 +269,7 @@ Prosesor mengakses periferal **hanya lewat instruksi `lw`/`sw`/`sb`** ke alamat 
 | `0x2000_0010` | FRAME: naik 1 setiap frame (60 Hz) | baca |
 | `0x2000_0014` | RAND: LFSR 16 bit | baca |
 | `0x2000_0018` | KEYEVT: event keyboard terakhir | baca |
+| `0x2000_0020` | CYCLE: penghitung siklus clock 32 bit (tulis = reset ke 0) | baca/tulis |
 | `0x2000_0100`–`0x2000_011C` | KEYS: 256 bit status tombol | baca |
 
 Piksel (x, y) berada di `0x1000_0000 + y*160 + x`; warna RGB332 `rrrgggbb` (`0x00` hitam, `0xFF` putih, `0xE0` merah, `0x1C` hijau, `0x03` biru). Contoh akses dari C (`sw/hal_rv.c`):
@@ -269,8 +279,6 @@ Piksel (x, y) berada di `0x1000_0000 + y*160 + x`; warna RGB332 `rrrgggbb` (`0x0
 IO(0x008) = 0x00FF;                                        /* nyalakan LED0-LED7 */
 ((volatile uint8_t *)0x10000000)[5*160 + 10] = 0xE0;       /* piksel (10,5) merah */
 ```
-
-Program dikompilasi menjadi `hw/mem/program_init.vhd` oleh `tools/bin2vhd.py` dan menjadi isi awal memori utama. Hasil disassembly ada di `build/game.lst` (dibuat saat `make rv`).
 
 ## 7. Hasil Implementasi FPGA
 
@@ -286,33 +294,32 @@ Hasil *routed* `top_basys3` pada XC7A35T-1CPG236C (Vivado 2026.1), dari `release
 
 Timing pada clock inti 25 MHz (periode 40 ns): WHS +0,027 ns, 0 endpoint gagal dari 2.387, *all user specified timing constraints are met*.
 
-> ⚠️ **Perbarui sebelum pengumpulan.** Berkas di `release/` saat ini bertanggal **18 November 2026** dan belum tentu berasal dari build game terakhir. Jalankan `make rv APP=game`, lalu `source hw/vivado/build_bitstream.tcl`, dan *commit* hasilnya. Penilaian memakai *commit* terakhir sebelum batas waktu.
-
-Isi `release/`: `rv32_game.bit`, `utilization.txt`, `timing_summary.txt`.
+> ⚠️ **Catatan Sinkronisasi `release/`:** Setelah menerapkan `cycle_timer.vhd` ke proyek Vivado (`source hw/vivado/create_project.tcl`), pastikan menjalankan `make rv APP=game` diikuti `source hw/vivado/build_bitstream.tcl` agar berkas di `release/` (`rv32_game.bit`, `utilization.txt`, `timing_summary.txt`) memuat periferal `cycle_timer` dan program game terbaru sebelum batas waktu pengumpulan.
 
 ## 8. Struktur Repositori
 
 ```
 .
+├── docs/
+│   └── screenshots/        Tangkapan layar antarmuka & mode permainan (01..05)
 ├── hw/                     Hardware (VHDL)
 │   ├── core/               rv_pkg, alu, regfile, rv32i_core
 │   ├── mem/                main_mem (32 KB), fb_mem, program_init (otomatis)
-│   ├── periph/             vga_fb, ps2_rx, key_state, seg7_hex
+│   ├── periph/             vga_fb, ps2_rx, key_state, seg7_hex, cycle_timer
 │   ├── top/                soc (bus MMIO), top_basys3, basys3.xdc
-│   ├── sim/                tb_soc (testbench + "kamera" VGA)
+│   ├── sim/                tb_soc, tb_cycle_timer
 │   └── vivado/             create_project.tcl, build_bitstream.tcl
 ├── sw/                     Software (C)
 │   ├── common/             hal.h, keys.h, gfx.c, font*.h, libmini.c, crt0.S, link.ld
 │   ├── hal_rv.c · hal_pc.c HAL FPGA (MMIO) dan HAL laptop (SDL2)
 │   ├── demo/ · selftest/   demo bawaan dan uji instruksi prosesor
+│   ├── timer_test/         timer_test.c (uji periferal cycle_timer)
 │   └── game/               game.c (Snake Arcade: Evolution)
-├── tools/                  bin2vhd.py, ppm2png.py, gen_font.py
+├── tools/                  bin2vhd.py, ppm2png.py, gen_font.py, apply_timer_patch.py
 ├── release/                bitstream dan laporan Vivado
 ├── Makefile
-└── *.md                    SNAKE_PROJECT_NOTES, SNAKE_EVOLUTION_CHANGELOG, OPTIMIZATION_V6_1_1
+└── *.md                    PANDUAN_TIMER, SNAKE_PROJECT_NOTES, SNAKE_EVOLUTION_CHANGELOG, OPTIMIZATION_V6_1_1
 ```
-
-`build/` dibuat otomatis dan diabaikan Git. Catatan pengembangan lama (`SNAKE_*.md`, `OPTIMIZATION_V6_1_1.md`) menjelaskan versi awal game (Classic/Challenge/Wrap); untuk fitur terbaru rujuk README ini.
 
 ## 9. Referensi HAL
 
@@ -321,6 +328,7 @@ Isi `release/`: `rv32_game.bit`, `utilization.txt`, `timing_summary.txt`.
 | `hal_init()` | Panggil sekali di awal `main()` |
 | `wait_vsync()` | Tunggu frame berikutnya (60 FPS) dan perbarui status tombol |
 | `frame_count()`, `rand16()` | Penghitung frame; angka acak 0–65535 |
+| `cycle_reset()`, `cycle_count()` | Kosongkan & baca penghitung siklus clock 32-bit (`0x2000_0020`) |
 | `fb_clear`, `fb_pixel`, `fb_get` | Layar dan piksel |
 | `fb_rect`, `fb_frame`, `fb_sprite` | Kotak terisi, garis tepi, gambar 1 bit |
 | `fb_text`, `fb_text_big`, `fb_text_width` | Teks dan pengukuran lebar |
@@ -333,10 +341,10 @@ Aturan pemrograman: tanpa `printf`/`malloc`; RV32I tanpa kali/bagi (dihitung sof
 
 ## 10. Pemecahan Masalah
 
-| Gejala | Penyebab / solusi |
+| Gejala | Penyebab / Solusi |
 | --- | --- |
-| Layar hitam, LED15 mati | `SW15` masih di atas (reset). Turunkan. |
-| LED15 menyala | Instruksi tak dikenal. Pastikan `MARCH=rv32i` kecuali ekstensi M sudah dibuat. |
+| Layar hitam, LED15 mati | `SW15` masih di atas (reset). Turunkan ke bawah. |
+| LED15 menyala | Instruksi tak dikenal. Pastikan `MARCH=rv32i`. |
 | Monitor "No signal" | Periksa kabel VGA; coba monitor lain. |
 | Keyboard tidak terbaca di board | Keyboard tidak kompatibel dengan chip USB→PS/2 Basys 3. Tekan `F1` dan lihat 7-segment; bila tidak berubah, ganti keyboard (yang sederhana/lama lebih mudah). Tombol board tetap bisa dipakai. |
 | `riscv-none-elf-gcc: command not found` | Folder `bin` xPack belum masuk `PATH`. |
@@ -346,17 +354,17 @@ Aturan pemrograman: tanpa `printf`/`malloc`; RV32I tanpa kali/bagi (dihitung sof
 
 ## 11. Sumber, Atribusi, dan Alat Bantu
 
-Sesuai ketentuan jobsheet, seluruh sumber kode, aset, dan alat bantu wajib disebutkan.
+Sesuai ketentuan jobsheet, seluruh sumber kode, aset, dan alat bantu disebutkan sebagai berikut:
 
 | Komponen | Sumber |
 | --- | --- |
-| SoC RV32I, VHDL periferal, HAL, perkakas (`tools/`), `Makefile`, skrip Vivado, `demo`, `selftest` | **RV32 Game Kit** dari dosen pengampu (Faris Yusuf Baktiar, M.Cs.) |
-| `sw/game/game.c` (game Snake) dan pengembangan antarmuka | Dikembangkan oleh Kelompok 01 |
+| SoC RV32I, VHDL periferal, HAL, perkakas (`tools/`), `Makefile`, skrip Vivado, `demo`, `selftest`, paket dasar `cycle_timer` | **RV32 Game Kit** dari dosen pengampu (Faris Yusuf Baktiar, M.Cs.) |
+| `sw/game/game.c` (game Snake), pengembangan antarmuka, dan integrasi periferal timer | Dikembangkan oleh Kelompok 01 |
 | Pustaka SDL2 dan SDL2_ttf (versi PC) | Open source, [libsdl.org](https://www.libsdl.org/) |
 | Font TrueType (Segoe UI, fallback Arial/Tahoma) | Font sistem Windows, tidak disertakan di repositori |
-| Font raster `sw/common/font_sans.h` | _isi: dibuat dengan `tools/gen_font.py` / sumber lain_ |
-| Alat bantu AI | _isi: sebutkan alat (mis. nama model), bagian yang dibantu, dan bagaimana hasilnya diverifikasi_ |
-| Kode/aset dari internet lainnya | _isi, atau tulis "tidak ada"_ |
+| Font raster `sw/common/font_sans.h` | Aset glyph sans-serif terkompresi (2-bit coverage, tinggi 8 px) untuk framebuffer 160×120 |
+| Alat bantu AI | Digunakan untuk membantu penyusunan kerangka kode game, optimasi aritmetika bebas perkalian, serta penyusunan dokumentasi README dan laporan; seluruh hasil diverifikasi melalui kompilasi `riscv-none-elf-gcc`, simulasi, dan pengujian langsung pada FPGA Basys 3 |
+| Kode/aset dari internet lainnya | Tidak ada |
 
 ## 12. Referensi
 
