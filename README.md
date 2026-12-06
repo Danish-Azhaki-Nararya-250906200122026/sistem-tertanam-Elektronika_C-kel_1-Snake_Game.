@@ -137,9 +137,9 @@ Kode game hanya memakai fungsi di `sw/common/hal.h`, sehingga **program yang sam
 | `Space` | Mulai / konfirmasi | **Boost** (tahan) | Main lagi (game over) |
 | `P` | — | Jeda | Lanjut |
 | `Esc` | Kembali | Ke menu | Ke menu |
-| `F1` | Alihkan 7-segment: skor ⇄ Keyboard Input Monitor | Alihkan 7-segment: skor ⇄ Keyboard Input Monitor | Alihkan 7-segment: skor ⇄ Keyboard Input Monitor |
-| `F11` / `Alt+Enter` | *(PC saja)* layar penuh | *(PC saja)* layar penuh | *(PC saja)* layar penuh |
-| `F12` | *(PC saja)* simpan `screenshot.ppm` | *(PC saja)* simpan `screenshot.ppm` | *(PC saja)* simpan `screenshot.ppm` |
+| `F1` | Alihkan 7-segment: skor ⇄ Keyboard Input Monitor | sama | sama |
+| `F11` / `Alt+Enter` | *(PC saja)* layar penuh | sama | sama |
+| `F12` | *(PC saja)* simpan `screenshot.ppm` | sama | sama |
 
 ### Board Basys 3
 
@@ -286,21 +286,20 @@ Hasil *routed* `top_basys3` pada XC7A35T-1CPG236C (Vivado 2026.1), dari `release
 
 | Sumber daya | Terpakai | Tersedia | Persentase |
 | --- | ---: | ---: | ---: |
-| Slice LUT | 1.699 | 20.800 | 8,17 % |
-| Slice Register (FF) | 618 | 41.600 | 1,49 % |
+| Slice LUT | 1.716 | 20.800 | 8,25 % |
+| Slice Register (FF) | 650 | 41.600 | 1,56 % |
 | Block RAM Tile | 16 | 50 | 32,00 % |
 | DSP | 0 | 90 | 0 % |
-| WNS | +22,616 ns | — | — |
+| WNS | +22,556 ns | — | — |
 
-Timing pada clock inti 25 MHz (periode 40 ns): WHS +0,027 ns, 0 endpoint gagal dari 2.387, *all user specified timing constraints are met*.
-
-> ⚠️ **Catatan Sinkronisasi `release/`:** Setelah menerapkan `cycle_timer.vhd` ke proyek Vivado (`source hw/vivado/create_project.tcl`), pastikan menjalankan `make rv APP=game` diikuti `source hw/vivado/build_bitstream.tcl` agar berkas di `release/` (`rv32_game.bit`, `utilization.txt`, `timing_summary.txt`) memuat periferal `cycle_timer` dan program game terbaru sebelum batas waktu pengumpulan.
+Timing pada clock inti 25 MHz (periode 40 ns): WHS +0,131 ns, 0 endpoint gagal dari 2.451, *all user specified timing constraints are met* (berdasarkan hasil build final Vivado 2026.1 tanggal 6 Desember 2026 di `release/`).
 
 ## 8. Struktur Repositori
 
 ```
 .
 ├── docs/
+│   ├── notes/              Catatan pengembangan & panduan timer
 │   └── screenshots/        Tangkapan layar antarmuka & mode permainan (01..05)
 ├── hw/                     Hardware (VHDL)
 │   ├── core/               rv_pkg, alu, regfile, rv32i_core
@@ -316,9 +315,8 @@ Timing pada clock inti 25 MHz (periode 40 ns): WHS +0,027 ns, 0 endpoint gagal d
 │   ├── timer_test/         timer_test.c (uji periferal cycle_timer)
 │   └── game/               game.c (Snake Arcade: Evolution)
 ├── tools/                  bin2vhd.py, ppm2png.py, gen_font.py, apply_timer_patch.py
-├── release/                bitstream dan laporan Vivado
-├── Makefile
-└── *.md                    PANDUAN_TIMER, SNAKE_PROJECT_NOTES, SNAKE_EVOLUTION_CHANGELOG, OPTIMIZATION_V6_1_1
+├── release/                bitstream final (rv32_game.bit) dan laporan Vivado
+└── Makefile
 ```
 
 ## 9. Referensi HAL
@@ -362,7 +360,7 @@ Sesuai ketentuan jobsheet, seluruh sumber kode, aset, dan alat bantu disebutkan 
 | `sw/game/game.c` (game Snake), pengembangan antarmuka, dan integrasi periferal timer | Dikembangkan oleh Kelompok 01 |
 | Pustaka SDL2 dan SDL2_ttf (versi PC) | Open source, [libsdl.org](https://www.libsdl.org/) |
 | Font TrueType (Segoe UI, fallback Arial/Tahoma) | Font sistem Windows, tidak disertakan di repositori |
-| Font raster `sw/common/font_sans.h` | Aset glyph sans-serif terkompresi (2-bit coverage, tinggi 8 px) untuk framebuffer 160×120 |
+| Font raster `sw/common/font_sans.h` | Aset glyph sans-serif terkompresi (2-bit coverage, lebar maks. 11 px, tinggi 8 px) untuk framebuffer 160×120 |
 | Alat bantu AI | Digunakan untuk membantu penyusunan kerangka kode game, optimasi aritmetika bebas perkalian, serta penyusunan dokumentasi README dan laporan; seluruh hasil diverifikasi melalui kompilasi `riscv-none-elf-gcc`, simulasi, dan pengujian langsung pada FPGA Basys 3 |
 | Kode/aset dari internet lainnya | Tidak ada |
 
