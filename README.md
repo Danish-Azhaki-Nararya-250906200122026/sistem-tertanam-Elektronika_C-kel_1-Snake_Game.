@@ -34,8 +34,8 @@ Proyek Akhir **Sistem Tertanam** · Sarjana Terapan Teknik Elektronika · FV UNY
 | No | Nama | NIM | Kontribusi Utama |
 | :-: | --- | --- | --- |
 | 1 | Faiza Julia Rahma | 25090620002 | Pencarian ide, dokumentasi, unggah video YouTube, melengkapi README, pengujian Basys 3 (awal & akhir), penyusunan laporan akhir |
-| 2 | M. Syawalino Anandra | 25090620006 | Pencarian ide, perancangan & penulisan awal game Snake (`sw/game/game.c`: mode, logika gerak, tabrakan, antarmuka) |
-| 3 | Danish Azhaki Nararya | 25090620012 | Pencarian ide, finalisasi & optimasi game, integrasi tugas hardware `cycle_timer`, build akhir bitstream, pengelolaan repositori GitHub |
+| 2 | M. Syawalino Anandra | 25090620006 | Pencarian ide, pengujian Basys 3 (awal & akhir), perancangan & penulisan awal game Snake (`sw/game/game.c`: mode, logika gerak, tabrakan, antarmuka) |
+| 3 | Danish Azhaki Nararya | 25090620012 | Pencarian ide, pengujian Basys 3 (awal & akhir), finalisasi & optimasi game, integrasi tugas hardware `cycle_timer`, build akhir bitstream, pengelolaan repositori GitHub |
 | 4 | Carolina Yessa Eka N. | 25090620013 | Pencarian ide, dokumentasi, melengkapi README, pengujian Basys 3 (tahap akhir), penyusunan laporan akhir |
 | 5 | Evra Ahnaf Yolan | 25090620014 | Pencarian ide, dokumentasi, melengkapi README, pengujian Basys 3 (awal & akhir), penyusunan laporan akhir |
 
