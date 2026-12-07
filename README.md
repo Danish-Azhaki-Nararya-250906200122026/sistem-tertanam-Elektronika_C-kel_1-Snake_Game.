@@ -251,7 +251,6 @@ flowchart LR
     KBD(("Keyboard USB→PS/2")) --> PS2["ps2_rx"] --> KS["key_state"] --> BUS
     PER --> SEG(("7-segment · LED"))
 ```
-
 Inti **multi-cycle** dengan tiga keadaan: `S_FETCH` (alamat PC ke memori), `S_EXEC` (decode, ALU, tulis register/store, hitung PC), dan `S_LOAD` (khusus load). Instruksi ALU, branch, jump, dan store butuh 2 siklus; load butuh 3 siklus. Pada clock 25 MHz, prosesor menjalankan sekitar 10 juta instruksi per detik atau sekitar 160.000 instruksi per frame (60 FPS).
 
 Prosesor mengakses periferal **hanya lewat instruksi `lw`/`sw`/`sb`** ke alamat berikut:
