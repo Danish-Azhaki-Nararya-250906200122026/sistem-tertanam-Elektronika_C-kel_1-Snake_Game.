@@ -39,8 +39,6 @@ Proyek Akhir **Sistem Tertanam** · Sarjana Terapan Teknik Elektronika · FV UNY
 | 4 | Carolina Yessa Eka N. | 25090620013 | Pencarian ide, dokumentasi, melengkapi README, pengujian Basys 3 (tahap akhir), penyusunan laporan akhir |
 | 5 | Evra Ahnaf Yolan | 25090620014 | Pencarian ide, dokumentasi, melengkapi README, pengujian Basys 3 (awal & akhir), penyusunan laporan akhir |
 
-> Kontribusi setiap anggota juga tercatat pada riwayat *commit* repositori GitHub ini.
-
 ---
 
 ## Daftar Isi
@@ -57,7 +55,7 @@ Proyek Akhir **Sistem Tertanam** · Sarjana Terapan Teknik Elektronika · FV UNY
 10. [Pemecahan Masalah](#10-pemecahan-masalah)
 11. [Sumber, Atribusi, dan Alat Bantu](#11-sumber-atribusi-dan-alat-bantu)
 12. [Referensi](#12-referensi)
-
+    
 ---
 
 ## 1. Ringkasan & Tangkapan Layar
