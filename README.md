@@ -349,7 +349,6 @@ Aturan pemrograman: tanpa `printf`/`malloc`; RV32I tanpa kali/bagi (dihitung sof
 ## 11. Sumber, Atribusi, dan Alat Bantu
 
 Sesuai ketentuan jobsheet, seluruh sumber kode, aset, dan alat bantu disebutkan sebagai berikut:
-
 | Komponen | Sumber |
 | --- | --- |
 | SoC RV32I, VHDL periferal, HAL, perkakas (`tools/`), `Makefile`, skrip Vivado, `demo`, `selftest`, paket dasar `cycle_timer` | **RV32 Game Kit** dari dosen pengampu (Faris Yusuf Baktiar, M.Cs.) |
