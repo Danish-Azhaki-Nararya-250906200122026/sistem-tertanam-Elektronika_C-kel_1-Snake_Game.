@@ -60,7 +60,7 @@ Proyek Akhir **Sistem Tertanam** · Sarjana Terapan Teknik Elektronika · FV UNY
 
 ## 1. Ringkasan & Tangkapan Layar
 
-Proyek ini mengembangkan game **Snake** yang berjalan pada **SoC RISC-V RV32I** yang diimplementasikan di FPGA Basys 3. Prosesor menjalankan program C dari memori internal (32 KB Block RAM), membaca keyboard PS/2 dan tombol board lewat *memory-mapped I/O*, menggambar ke framebuffer 160×120 (RGB332) yang ditampilkan ke monitor VGA 640×480 @ 60 Hz, dan menampilkan skor pada *7-segment*.
+Proyek ini mengembangkan game **Snake** yang berjalan pada **SoC RISC-V RV32I** yang diimplementasikan di FPGA Basys 3. Prosesor menjalankan program C dari memori internal (32 KB Block RAM), membaca keyboard PS/2 dan tombol board lewat *memory-mapped I/O*, menggambar ke framebuffer 160×120 (RGB332) yang ditampilkan ke monitor VGA 640×480 @ 60 Hz, dan menampilkan skor pada *7-segment*. 
 
 Kode game hanya memakai fungsi di `sw/common/hal.h`, sehingga **program yang sama** berjalan di laptop (jendela SDL2, untuk uji cepat) maupun di Basys 3.
 
